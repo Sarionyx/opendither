@@ -2,6 +2,9 @@ name: tests
 
 on: [push, pull_request]
 
+permissions:
+  contents: read  # tests never need to write to the repository
+
 jobs:
   javascript:
     runs-on: ubuntu-latest

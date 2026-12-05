@@ -11,7 +11,13 @@ def main(argv=None):
         print("The desktop app needs PySide6:  pip install \"opendither[gui]\"", file=sys.stderr)
         return 1
 
+    import warnings
+
+    from PIL import Image
+
     from . import theme
+
+    warnings.simplefilter("error", Image.DecompressionBombWarning)  # refuse >89 MP bombs, don't just warn
     from .window import MainWindow
 
     QCoreApplication.setOrganizationName("OpenDither")

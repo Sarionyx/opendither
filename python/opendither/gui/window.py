@@ -574,7 +574,7 @@ class MainWindow(QMainWindow):
             try:
                 self.colors = [to_hex(c) for c in resolve_palette(ed.toPlainText())]
             except ValueError as ex:
-                QMessageBox.warning(self, "Palette", str(ex))
+                self._warn("Palette", str(ex))
                 return
             self.preset_id = None
             self.settings["adaptive"] = 0
@@ -674,14 +674,14 @@ class MainWindow(QMainWindow):
             try:
                 self.apply_recipe(json.loads(p.read_text(encoding="utf-8")))
             except Exception as ex:
-                QMessageBox.warning(self, "Recipe", f"Could not read recipe:\n{ex}")
+                self._warn("Recipe", f"Could not read recipe:\n{ex}")
             return
         try:
             with Image.open(p) as im:
                 im = ImageOps.exif_transpose(im).convert("RGBA")
                 arr = np.asarray(im).copy()
         except Exception as ex:
-            QMessageBox.warning(self, "Open Image", f"Could not open {p.name}:\n{ex}")
+            self._warn("Open Image", f"Could not open {p.name}:\n{ex}")
             return
         QSettings().setValue("lastDir", str(p.parent))
         self.load_array(arr, p.name)
@@ -693,7 +693,7 @@ class MainWindow(QMainWindow):
     def load_array(self, arr, name):
         h, w = arr.shape[:2]
         if w * h > 100_000_000:
-            QMessageBox.warning(self, "Open Image", "Image is too large (max 100 megapixels).")
+            self._warn("Open Image", "Image is too large (max 100 megapixels).")
             return
         self.src = arr
         self.name = name
@@ -738,7 +738,7 @@ class MainWindow(QMainWindow):
         try:
             res.save(path, scale=self.export_scale, **kw)
         except Exception as ex:
-            QMessageBox.warning(self, "Export", f"Could not save:\n{ex}")
+            self._warn("Export", f"Could not save:\n{ex}")
             return
         self.statusBar().showMessage(f"Exported {Path(path).name}", 4000)
 
@@ -784,7 +784,7 @@ class MainWindow(QMainWindow):
             self.apply_recipe(json.loads(self.recipe_edit.toPlainText()))
             self.statusBar().showMessage("Recipe applied", 2000)
         except Exception as ex:
-            QMessageBox.warning(self, "Recipe", f"Invalid recipe:\n{ex}")
+            self._warn("Recipe", f"Invalid recipe:\n{ex}")
 
     def copy_recipe(self):
         QApplication.clipboard().setText(self.recipe_edit.toPlainText())
@@ -858,6 +858,12 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"{label} — OpenDither" if has else "OpenDither")
 
     # ================================================================ dialogs
+    def _warn(self, title, text):
+        # Plain text: file names and error messages must never be rendered as Qt rich text (HTML).
+        box = QMessageBox(QMessageBox.Warning, title, text, QMessageBox.Ok, self)
+        box.setTextFormat(Qt.PlainText)
+        box.exec()
+
     def show_shortcuts(self):
         rows = [("Open image", "Ctrl+O"), ("Export", "Ctrl+S"), ("Copy result", "Ctrl+C"), ("Paste image", "Ctrl+V"),
                 ("Hand tool", "H  (or hold Space)"), ("Zoom tool", "Z  (Alt-click zooms out)"), ("Compare tool", "C"),

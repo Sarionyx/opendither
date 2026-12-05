@@ -68,4 +68,12 @@ test('looks match spec/looks.json and act as an overridable base', () => {
   assert.strictEqual(s.algorithm, 'halftone-8'); assert.strictEqual(s.contrast, -5);
 });
 
+test('hostile recipes are bounded or ignored', () => {
+  assert.throws(() => OD.resolvePalette(new Array(257).fill('#000')));
+  assert.throws(() => OD.parseColor('red; background: url(x)'));
+  const s = OD.normalizeSettings(JSON.parse('{"algorithm": "<script>", "scale": 1e9, "__proto__": {"invert": true}}'));
+  assert.strictEqual(s.algorithm, 'floyd-steinberg'); assert.strictEqual(s.scale, 64);
+  assert.strictEqual({}.invert, undefined); // no prototype pollution
+});
+
 console.log(`${n} sanity tests passed`);

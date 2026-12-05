@@ -89,6 +89,7 @@ DEFAULTS = {
 }
 
 _MASK = 0xFFFFFFFF
+MAX_PALETTE = 256
 
 
 # ----------------------------------------------------------------------------- settings
@@ -139,8 +140,10 @@ def resolve_palette(p):
         if preset:
             return [parse_color(c) for c in preset["colors"]]
         p = [x for x in re.split(r"[\s,;]+", p) if x]
-    if not p:
+    if not isinstance(p, (list, tuple)) or not p:
         return [parse_color(c) for c in find_palette("1-bit")["colors"]]
+    if len(p) > MAX_PALETTE:  # recipes can come from anyone: bound the work they can ask for
+        raise ValueError(f"OpenDither: palettes are limited to {MAX_PALETTE} colors")
     return [parse_color(c) for c in p]
 
 

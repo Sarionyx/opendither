@@ -154,6 +154,8 @@
       p = p.split(/[\s,;]+/).filter(Boolean);
     }
     if (!Array.isArray(p) || p.length === 0) return findPalette('1-bit').colors.map(parseColor);
+    // recipes can come from anyone: bound the work they can ask for
+    if (p.length > 256) throw new Error('OpenDither: palettes are limited to 256 colors');
     return p.map(parseColor);
   }
 

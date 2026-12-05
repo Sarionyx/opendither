@@ -136,3 +136,32 @@ def test_cli_keeps_gif_animation(tmp_path):
     for img, _ in got:
         assert {od.to_hex(c) for c in np.asarray(img).reshape(-1, 3)} <= allowed
     assert json.loads((tmp_path / "r.json").read_text())["palette"] == "ega-16"
+
+
+# ---------------------------------------------------------------- untrusted input
+
+
+def test_hostile_recipes_are_bounded_or_ignored():
+    with pytest.raises(ValueError):
+        od.resolve_palette(["#000000"] * 257)
+    with pytest.raises(ValueError):
+        od.resolve_palette(",".join(["#fff"] * 300))
+    with pytest.raises(ValueError):
+        od.parse_color("red; background: url(x)")
+    assert od.resolve_palette({"not": "a list"}) == [(0, 0, 0), (255, 255, 255)]
+    s = od.normalize_settings({"algorithm": "<script>", "scale": 1e9, "adaptive": -5, "look": {"x": 1}, "__class__": 1})
+    assert s["algorithm"] == "floyd-steinberg" and s["scale"] == 64 and s["adaptive"] == 0
+
+
+def test_cli_refuses_decompression_bombs(tmp_path, capsys):
+    from PIL import Image
+
+    from opendither.cli import main
+
+    bomb = tmp_path / "bomb.png"
+    Image.new("1", (10_000, 9_500)).save(bomb)  # ~95 MP of zeros compresses to a tiny file
+    good = tmp_path / "ok.png"
+    Image.fromarray(make_test_image(16, 16)).save(good)
+    assert main([str(bomb), str(good), "-o", str(tmp_path / "out")]) == 1
+    assert "skipped" in capsys.readouterr().err
+    assert (tmp_path / "out" / "ok-dithered.png").exists() and not (tmp_path / "out" / "bomb-dithered.png").exists()

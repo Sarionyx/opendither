@@ -130,8 +130,11 @@ def main(argv=None):
         build_parser().print_help()
         return 1
 
+    import warnings
+
     from PIL import Image
 
+    warnings.simplefilter("error", Image.DecompressionBombWarning)  # refuse >89 MP bombs, don't just warn
     recipe = recipe_from_args(a)
     files = collect(a.inputs)
     if not files:
@@ -141,26 +144,31 @@ def main(argv=None):
     if out_dir:
         out_dir.mkdir(parents=True, exist_ok=True)
 
+    failed = 0
     for f in files:
-        with Image.open(f) as im:
-            animated = getattr(im, "n_frames", 1) > 1
-            # animations keep their own format unless one is asked for; stills default to PNG
-            ext = "." + (a.format or (f.suffix.lstrip(".").lower() if animated else "png")).lstrip(".")
-            if single:
-                dst = Path(a.output) if a.output else f.with_name(f.stem + "-dithered" + ext)
-            else:
-                dst = out_dir / f"{f.stem}-dithered{ext}"
-            if animated and dst.suffix.lower() in ANIMATED_EXT:
-                n, ms = save_animation(im, dst, recipe, a.export_scale)
-                print(f"{f} -> {dst}  ({n} frames, {ms:.0f} ms)")
-                continue
-            res = dither(im, recipe)
-        res.save(dst, scale=a.export_scale)
-        print(f"{f} -> {dst}  ({res.width}x{res.height}, {len(res.palette)} colors, {res.ms:.0f} ms)")
+        try:
+            with Image.open(f) as im:
+                animated = getattr(im, "n_frames", 1) > 1
+                # animations keep their own format unless one is asked for; stills default to PNG
+                ext = "." + (a.format or (f.suffix.lstrip(".").lower() if animated else "png")).lstrip(".")
+                if single:
+                    dst = Path(a.output) if a.output else f.with_name(f.stem + "-dithered" + ext)
+                else:
+                    dst = out_dir / f"{f.stem}-dithered{ext}"
+                if animated and dst.suffix.lower() in ANIMATED_EXT:
+                    n, ms = save_animation(im, dst, recipe, a.export_scale)
+                    print(f"{f} -> {dst}  ({n} frames, {ms:.0f} ms)")
+                    continue
+                res = dither(im, recipe)
+            res.save(dst, scale=a.export_scale)
+            print(f"{f} -> {dst}  ({res.width}x{res.height}, {len(res.palette)} colors, {res.ms:.0f} ms)")
+        except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as ex:
+            failed += 1  # report and keep going with the other files
+            print(f"opendither: skipped {f}: {ex}", file=sys.stderr)
 
     if a.save_recipe:
         Path(a.save_recipe).write_text(json.dumps(normalize_settings(recipe), indent=2), encoding="utf-8")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
