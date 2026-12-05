@@ -98,7 +98,8 @@
     invert: false,
     colorMode: 'luminance',
     palette: '1-bit',
-    adaptive: 0
+    adaptive: 0,
+    sharpen: 0
   };
 
   // ---------------------------------------------------------------- helpers
@@ -159,6 +160,7 @@
     o.palette = s.palette !== undefined ? s.palette : DEFAULTS.palette;
     var ad = clamp(Math.trunc(num(s.adaptive, 0)), 0, 256);
     o.adaptive = ad < 2 ? 0 : ad;
+    o.sharpen = clamp(num(s.sharpen, 0), 0, 100);
     return o;
   }
 
@@ -266,7 +268,7 @@
     return { buf: out, w: w2, h: h2 };
   }
 
-  function adjust(buf, s) {
+  function adjust(buf, s, w, h) {
     var br = s.brightness, ct = s.contrast, sat = s.saturation, gm = s.gamma, inv = s.invert;
     var bOff = br * 2.55;
     var ck = (100 + ct) / 100, cf = ck * ck;
@@ -288,6 +290,22 @@
       }
       if (inv) { r = 255 - r; g = 255 - g; b = 255 - b; }
       buf[i] = clamp(r, 0, 255); buf[i + 1] = clamp(g, 0, 255); buf[i + 2] = clamp(b, 0, 255);
+    }
+    if (s.sharpen > 0) { // unsharp mask, 3x3 box blur with clamped edges (spec §4 step 7)
+      var src = buf.slice(), k = s.sharpen / 50;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          for (var c = 0; c < 3; c++) {
+            var sum = 0;
+            for (var dy = -1; dy <= 1; dy++) {
+              var yy = clamp(y + dy, 0, h - 1);
+              for (var dx = -1; dx <= 1; dx++) sum += src[(yy * w + clamp(x + dx, 0, w - 1)) * 3 + c];
+            }
+            var o = (y * w + x) * 3 + c, v = src[o];
+            buf[o] = clamp(v + (v - sum / 9) * k, 0, 255);
+          }
+        }
+      }
     }
   }
 
@@ -484,7 +502,7 @@
 
     var ds = downscale(src, w, h, s.scale);
     var buf = ds.buf, w2 = ds.w, h2 = ds.h, n = w2 * h2;
-    adjust(buf, s);
+    adjust(buf, s, w2, h2);
 
     var pal = s.adaptive >= 2 ? medianCut(buf, n, s.adaptive) : resolvePalette(s.palette);
     var k = pal.length, C, pv, work;

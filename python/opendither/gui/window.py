@@ -339,7 +339,9 @@ class MainWindow(QMainWindow):
         self.f_con = SliderField("Contrast", -100, 100, 1, 0, 0)
         self.f_sat = SliderField("Saturation", -100, 100, 1, 0, 0)
         self.f_gam = SliderField("Gamma", 0.1, 5, 0.01, 2, 1)
-        for f, key in ((self.f_bri, "brightness"), (self.f_con, "contrast"), (self.f_sat, "saturation"), (self.f_gam, "gamma")):
+        self.f_shp = SliderField("Sharpen", 0, 100, 1, 0, 0)
+        for f, key in ((self.f_bri, "brightness"), (self.f_con, "contrast"), (self.f_sat, "saturation"), (self.f_gam, "gamma"),
+                       (self.f_shp, "sharpen")):
             f.valueChanged.connect(lambda val, k=key: self.set(k, val))
             s.add_row(None, f)
         self.inv = QCheckBox("Invert")
@@ -468,6 +470,7 @@ class MainWindow(QMainWindow):
             self.f_sat.set_value(s["saturation"])
             self.f_sat.setEnabled(s["colorMode"] == "rgb")
             self.f_gam.set_value(s["gamma"])
+            self.f_shp.set_value(s["sharpen"])
             self.inv.setChecked(bool(s["invert"]))
             self.mode_seg.set_value(s["colorMode"])
             self.pal_combo.setCurrentIndex(self.pal_combo.findData(self.preset_id or "__custom"))
@@ -497,7 +500,7 @@ class MainWindow(QMainWindow):
         s, parts = self.settings, ["opendither", '"input.jpg"']
         flags = {"algorithm": "-a", "colorMode": "-m", "scale": "--scale", "strength": "--strength", "seed": "--seed",
                  "brightness": "--brightness", "contrast": "--contrast", "saturation": "--saturation",
-                 "gamma": "--gamma", "adaptive": "--adaptive"}
+                 "gamma": "--gamma", "adaptive": "--adaptive", "sharpen": "--sharpen"}
         for k, flag in flags.items():
             if k == "algorithm" or s[k] != DEFAULTS[k]:
                 val = s[k]
@@ -566,7 +569,7 @@ class MainWindow(QMainWindow):
             self.request_render()
 
     def reset_adjustments(self):
-        for k in ("brightness", "contrast", "saturation", "gamma", "invert"):
+        for k in ("brightness", "contrast", "saturation", "gamma", "sharpen", "invert"):
             self.settings[k] = DEFAULTS[k]
         self.sync()
         self.request_render()

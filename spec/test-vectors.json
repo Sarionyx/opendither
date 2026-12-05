@@ -280,6 +280,41 @@
         "scale": 5
       },
       "sha256": "f17b67d6c4cf754cf2c5bfa6b07375ba88f3f1538d785c11c12e8e1b7641c877"
+    },
+    {
+      "settings": {
+        "algorithm": "atkinson",
+        "sharpen": 60
+      },
+      "sha256": "4eedc82920df813068ea075e1695f8812a5c98938bb5d2fcb73eb4e3539a951a"
+    },
+    {
+      "settings": {
+        "algorithm": "blue-noise",
+        "colorMode": "rgb",
+        "palette": "riso",
+        "sharpen": 100,
+        "scale": 2
+      },
+      "sha256": "038132d66a7bbc5bfe44266a8198e8a2b9f564efa7f6c9f95b581b1360772e08"
+    },
+    {
+      "settings": {
+        "algorithm": "riemersma",
+        "colorMode": "rgb",
+        "adaptive": 6,
+        "strength": 0.8
+      },
+      "sha256": "112e53fff43ec1b3a9abc66685cd6b1ed3c9c2f009aefeaa23efa7ac7875ca76"
+    },
+    {
+      "settings": {
+        "algorithm": "dot-diffusion",
+        "palette": "gray-4",
+        "contrast": 25,
+        "sharpen": 30
+      },
+      "sha256": "42b1029e70a523d4380e059509adaa370233c1ca2bb0349855559d1192aadb55"
     }
   ]
 }

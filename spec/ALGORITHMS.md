@@ -27,6 +27,7 @@ A recipe is a JSON object. Missing keys take the default.
 | `colorMode`   | string                   | `"luminance"`       | `"luminance"` or `"rgb"` |
 | `palette`     | string or array          | `"1-bit"`           | preset id (`spec/palettes.json`) or array of `"#rrggbb"` / `"#rgb"` strings |
 | `adaptive`    | integer                  | `0`                 | 0 = off, 2 – 256 = build palette from the image with median cut (§5) |
+| `sharpen`     | number                   | `0`                 | 0 – 100. Unsharp mask before dithering (§4) |
 
 Numbers outside their range are clamped. `scale`, `seed` and `adaptive` are truncated to integers
 (`adaptive` of 1 counts as 0).
@@ -61,6 +62,10 @@ skipped.
 4. gamma `g ≠ 1`: clamp `v` to [0, 255], `ig = 1 / g`, `v = 255 * pow(v / 255, ig)`
 5. invert: `v = 255 - v`
 6. clamp `v` to [0, 255]
+7. sharpen `k > 0` (a second pass over the clamped buffer, reading only pre-sharpen values):
+   `blur = sum / 9`, where `sum = 0; sum += v(x+dx, y+dy)` for `dy = -1, 0, 1`, then
+   `dx = -1, 0, 1`, coordinates clamped to the image edge; `v = v + (v - blur) * (k / 50)`;
+   clamp to [0, 255]
 
 ## 5. Adaptive palette (median cut)
 

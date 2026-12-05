@@ -228,7 +228,7 @@
     var resetAdj = h('span', { class: 'extra', text: 'Reset', title: 'Reset adjustments', style: 'cursor:pointer' });
     resetAdj.addEventListener('click', function (e) {
       e.stopPropagation();
-      ['brightness', 'contrast', 'saturation', 'gamma', 'invert'].forEach(function (k) { state.settings[k] = OD.defaults[k]; });
+      ['brightness', 'contrast', 'saturation', 'gamma', 'sharpen', 'invert'].forEach(function (k) { state.settings[k] = OD.defaults[k]; });
       syncAll(); requestRender();
     });
     var s2 = section('Adjustments', resetAdj);
@@ -236,6 +236,7 @@
     slider(s2, { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1 });
     slider(s2, { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1, enabled: function () { return state.settings.colorMode === 'rgb'; } });
     slider(s2, { key: 'gamma', label: 'Gamma', min: 0.1, max: 5, step: 0.01 });
+    slider(s2, { key: 'sharpen', label: 'Sharpen', min: 0, max: 100, step: 1 });
     checkbox(s2, { key: 'invert', text: 'Invert' });
 
     // ---- Color
@@ -352,7 +353,7 @@
   }
 
   // ------------------------------------------------------------------ embed & recipe panes
-  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive' };
+  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive', sharpen: 'sharpen' };
   function updateEmbed() {
     var s = state.settings, attrs = [];
     attrs.push('src="' + (state.image ? state.name.replace(/"/g, '') : 'your-image.jpg') + '"');

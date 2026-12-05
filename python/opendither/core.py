@@ -85,6 +85,7 @@ DEFAULTS = {
     "colorMode": "luminance",
     "palette": "1-bit",
     "adaptive": 0,
+    "sharpen": 0.0,
 }
 
 _MASK = 0xFFFFFFFF
@@ -162,6 +163,7 @@ def normalize_settings(s=None, **kw):
     o["palette"] = s["palette"] if s.get("palette") is not None else DEFAULTS["palette"]
     ad = int(_clamp(math.trunc(_num(s.get("adaptive"), 0)), 0, 256))
     o["adaptive"] = 0 if ad < 2 else ad
+    o["sharpen"] = _clamp(_num(s.get("sharpen"), 0.0), 0.0, 100.0)
     return o
 
 
@@ -300,7 +302,16 @@ def _adjust(buf, s):
         b = 255 * np.power(np.clip(b, 0, 255) / 255, ig)
     if s["invert"]:
         r, g, b = 255 - r, 255 - g, 255 - b
-    return np.clip(np.stack([r, g, b], axis=-1), 0, 255)
+    out = np.clip(np.stack([r, g, b], axis=-1), 0, 255)
+    if s["sharpen"] > 0:  # unsharp mask, 3x3 box blur with clamped edges (spec §4 step 7)
+        h, w = out.shape[:2]
+        pad = np.pad(out, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        total = np.zeros_like(out)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                total = total + pad[1 + dy:1 + dy + h, 1 + dx:1 + dx + w]
+        out = np.clip(out + (out - total / 9) * (s["sharpen"] / 50), 0, 255)
+    return out
 
 
 def median_cut(flat, n_colors):

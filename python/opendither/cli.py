@@ -36,6 +36,7 @@ def build_parser():
     p.add_argument("--contrast", type=float)
     p.add_argument("--saturation", type=float)
     p.add_argument("--gamma", type=float)
+    p.add_argument("--sharpen", type=float, help="unsharp mask before dithering, 0-100")
     p.add_argument("--invert", action="store_true")
     p.add_argument("--adaptive", type=int, help="build an N-color palette from the image")
     p.add_argument("--export-scale", type=int, default=1, help="upscale the output N times (nearest neighbour)")
@@ -53,7 +54,7 @@ def recipe_from_args(a):
     for key, val in (("algorithm", a.algorithm), ("palette", a.palette), ("colorMode", a.color_mode),
                      ("scale", a.scale), ("strength", a.strength), ("seed", a.seed),
                      ("brightness", a.brightness), ("contrast", a.contrast), ("saturation", a.saturation),
-                     ("gamma", a.gamma), ("adaptive", a.adaptive)):
+                     ("gamma", a.gamma), ("adaptive", a.adaptive), ("sharpen", a.sharpen)):
         if val is not None:
             s[key] = val
     if a.no_serpentine:

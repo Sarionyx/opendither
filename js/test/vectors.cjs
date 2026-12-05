@@ -37,7 +37,11 @@ CASES.push(
   { algorithm: 'jarvis-judice-ninke', brightness: 20, contrast: 30, saturation: -20, gamma: 1.4, invert: true },
   { algorithm: 'random', seed: 42, strength: 1.5, palette: 'sunset' },
   { algorithm: 'ign', colorMode: 'rgb', palette: ['#102030', '#f0e0d0', '#ff0055'] },
-  { algorithm: 'sierra', brightness: -35, contrast: 60, gamma: 0.7, colorMode: 'rgb', palette: 'pocket-green', scale: 5 }
+  { algorithm: 'sierra', brightness: -35, contrast: 60, gamma: 0.7, colorMode: 'rgb', palette: 'pocket-green', scale: 5 },
+  { algorithm: 'atkinson', sharpen: 60 },
+  { algorithm: 'blue-noise', colorMode: 'rgb', palette: 'riso', sharpen: 100, scale: 2 },
+  { algorithm: 'riemersma', colorMode: 'rgb', adaptive: 6, strength: 0.8 },
+  { algorithm: 'dot-diffusion', palette: 'gray-4', contrast: 25, sharpen: 30 }
 );
 
 function sha(res) {
