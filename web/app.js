@@ -197,6 +197,15 @@
 
   function buildPanel() {
     // ---- Dither
+    var s0 = section('Looks');
+    var looksBox = h('div', { class: 'looks' });
+    OD.looks.forEach(function (look) {
+      var b = h('button', { class: 'btn small', text: look.name, title: 'Apply the ' + look.name + ' look (replaces current settings)' });
+      b.addEventListener('click', function () { applyRecipe(look.recipe); toast(look.name); });
+      looksBox.appendChild(b);
+    });
+    s0.appendChild(looksBox);
+
     var s1 = section('Dither');
     var algoSel = h('select');
     var groups = {};

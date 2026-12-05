@@ -61,4 +61,11 @@ test('embedded blue-noise table matches spec', () => {
   assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'opendither.js'), 'utf8').includes("'" + spec + "'"));
 });
 
+test('looks match spec/looks.json and act as an overridable base', () => {
+  const spec = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'spec', 'looks.json'), 'utf8'));
+  assert.deepStrictEqual(OD.looks, spec);
+  const s = OD.normalizeSettings({ look: 'newspaper', contrast: -5 });
+  assert.strictEqual(s.algorithm, 'halftone-8'); assert.strictEqual(s.contrast, -5);
+});
+
 console.log(`${n} sanity tests passed`);

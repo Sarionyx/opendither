@@ -25,3 +25,27 @@ def find_palette(pid):
         if p["id"] == pid:
             return p
     return None
+
+
+# Ready-made partial recipes. Must stay identical to spec/looks.json (checked by the tests).
+LOOKS = [
+    {'id': 'classic-1bit', 'name': 'Classic 1-bit', 'recipe': {'algorithm': 'atkinson', 'palette': '1-bit', 'contrast': 10, 'sharpen': 40}},
+    {'id': 'newspaper', 'name': 'Newspaper', 'recipe': {'algorithm': 'halftone-8', 'palette': 'newsprint', 'contrast': 15, 'sharpen': 20}},
+    {'id': 'pocket-console', 'name': 'Pocket Console', 'recipe': {'algorithm': 'bayer-4', 'palette': 'pocket-green', 'scale': 3, 'contrast': 10}},
+    {'id': 'riso-print', 'name': 'Riso Print', 'recipe': {'algorithm': 'blue-noise', 'palette': 'riso', 'scale': 2, 'contrast': 10}},
+    {'id': 'blueprint', 'name': 'Blueprint', 'recipe': {'algorithm': 'stucki', 'palette': 'blueprint', 'contrast': 20, 'sharpen': 30}},
+    {'id': 'amber-crt', 'name': 'Amber CRT', 'recipe': {'algorithm': 'lines-h', 'palette': 'amber', 'scale': 2, 'contrast': 20}},
+    {'id': 'vaporwave', 'name': 'Vaporwave', 'recipe': {'algorithm': 'bayer-8', 'palette': 'vapor', 'colorMode': 'rgb', 'scale': 3, 'saturation': 30}},
+    {'id': 'cyanotype', 'name': 'Cyanotype', 'recipe': {'algorithm': 'riemersma', 'palette': 'cyanotype', 'contrast': 10}},
+    {'id': 'pixel-art', 'name': 'Pixel Art', 'recipe': {'algorithm': 'bayer-4', 'colorMode': 'rgb', 'adaptive': 12, 'scale': 4, 'saturation': 15}},
+    {'id': 'sunset-poster', 'name': 'Sunset Poster', 'recipe': {'algorithm': 'dot-diffusion', 'palette': 'sunset', 'scale': 2, 'contrast': 15}},
+    {'id': 'ega-retro', 'name': 'EGA Retro', 'recipe': {'algorithm': 'floyd-steinberg', 'palette': 'ega-16', 'colorMode': 'rgb', 'scale': 2}},
+    {'id': 'old-photo', 'name': 'Old Photo', 'recipe': {'algorithm': 'jarvis-judice-ninke', 'palette': 'sepia', 'contrast': 10, 'sharpen': 20}},
+]
+
+
+def find_look(lid):
+    for look in LOOKS:
+        if look["id"] == lid:
+            return look
+    return None

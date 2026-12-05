@@ -35,6 +35,22 @@
     { id: 'ega-16', name: 'EGA 16', colors: ['#000000', '#0000aa', '#00aa00', '#00aaaa', '#aa0000', '#aa00aa', '#aa5500', '#aaaaaa', '#555555', '#5555ff', '#55ff55', '#55ffff', '#ff5555', '#ff55ff', '#ffff55', '#ffffff'] }
   ];
 
+  // Ready-made partial recipes (copy of spec/looks.json)
+  var LOOKS = [
+    {"id": "classic-1bit", "name": "Classic 1-bit", "recipe": {"algorithm": "atkinson", "palette": "1-bit", "contrast": 10, "sharpen": 40}},
+    {"id": "newspaper", "name": "Newspaper", "recipe": {"algorithm": "halftone-8", "palette": "newsprint", "contrast": 15, "sharpen": 20}},
+    {"id": "pocket-console", "name": "Pocket Console", "recipe": {"algorithm": "bayer-4", "palette": "pocket-green", "scale": 3, "contrast": 10}},
+    {"id": "riso-print", "name": "Riso Print", "recipe": {"algorithm": "blue-noise", "palette": "riso", "scale": 2, "contrast": 10}},
+    {"id": "blueprint", "name": "Blueprint", "recipe": {"algorithm": "stucki", "palette": "blueprint", "contrast": 20, "sharpen": 30}},
+    {"id": "amber-crt", "name": "Amber CRT", "recipe": {"algorithm": "lines-h", "palette": "amber", "scale": 2, "contrast": 20}},
+    {"id": "vaporwave", "name": "Vaporwave", "recipe": {"algorithm": "bayer-8", "palette": "vapor", "colorMode": "rgb", "scale": 3, "saturation": 30}},
+    {"id": "cyanotype", "name": "Cyanotype", "recipe": {"algorithm": "riemersma", "palette": "cyanotype", "contrast": 10}},
+    {"id": "pixel-art", "name": "Pixel Art", "recipe": {"algorithm": "bayer-4", "colorMode": "rgb", "adaptive": 12, "scale": 4, "saturation": 15}},
+    {"id": "sunset-poster", "name": "Sunset Poster", "recipe": {"algorithm": "dot-diffusion", "palette": "sunset", "scale": 2, "contrast": 15}},
+    {"id": "ega-retro", "name": "EGA Retro", "recipe": {"algorithm": "floyd-steinberg", "palette": "ega-16", "colorMode": "rgb", "scale": 2}},
+    {"id": "old-photo", "name": "Old Photo", "recipe": {"algorithm": "jarvis-judice-ninke", "palette": "sepia", "contrast": 10, "sharpen": 20}}
+  ];
+
   var KERNELS = {
     'floyd-steinberg': [16, [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]]],
     'false-floyd-steinberg': [8, [[1, 0, 3], [0, 1, 3], [1, 1, 2]]],
@@ -141,8 +157,15 @@
     return p.map(parseColor);
   }
 
+  function findLook(id) {
+    for (var i = 0; i < LOOKS.length; i++) if (LOOKS[i].id === id) return LOOKS[i];
+    return null;
+  }
+
   function normalizeSettings(s) {
     s = s || {};
+    var look = typeof s.look === 'string' ? findLook(s.look) : null;
+    if (look) s = Object.assign({}, look.recipe, s); // the look is the base, explicit keys win
     var o = {};
     var algo = s.algorithm || DEFAULTS.algorithm;
     var known = ALGORITHMS.some(function (a) { return a.id === algo; });
@@ -565,6 +588,7 @@
     lowbias32: lowbias32,
     algorithms: ALGORITHMS,
     palettes: PALETTES,
+    looks: LOOKS,
     kernels: KERNELS,
     defaults: DEFAULTS
   };

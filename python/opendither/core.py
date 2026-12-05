@@ -11,7 +11,7 @@ import numpy as np
 
 from ._bluenoise import BLUE_NOISE_64
 from ._diffuse import ENGINE, diffuse, riemersma
-from .palettes import PALETTES, find_palette
+from .palettes import PALETTES, find_look, find_palette
 
 __all__ = [
     "ALGORITHMS", "KERNELS", "DEFAULTS", "ENGINE", "DitherResult",
@@ -147,6 +147,9 @@ def resolve_palette(p):
 def normalize_settings(s=None, **kw):
     s = dict(s or {})
     s.update(kw)
+    look = find_look(s["look"]) if isinstance(s.get("look"), str) else None
+    if look:
+        s = {**look["recipe"], **s}  # the look is the base, explicit keys win
     o = {}
     algo = s.get("algorithm") or DEFAULTS["algorithm"]
     o["algorithm"] = algo if algo in _ALGO_IDS else DEFAULTS["algorithm"]

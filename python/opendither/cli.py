@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import ALGORITHMS, DEFAULTS, ENGINE, PALETTES, __version__, dither
+from . import ALGORITHMS, ENGINE, LOOKS, PALETTES, __version__, dither
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 
@@ -26,6 +26,7 @@ def build_parser():
     p.add_argument("-o", "--output", help="output file (single input) or folder")
     p.add_argument("-r", "--recipe", help="JSON recipe file (from the web or desktop app)")
     p.add_argument("-a", "--algorithm", help="dithering algorithm (see --list)")
+    p.add_argument("-l", "--look", help="start from a ready-made look (see --list)")
     p.add_argument("-p", "--palette", help="preset id or colors, e.g. '#000,#fff'")
     p.add_argument("-m", "--color-mode", choices=["luminance", "rgb"])
     p.add_argument("-s", "--scale", type=int, help="pixel size (1-64)")
@@ -48,10 +49,10 @@ def build_parser():
 
 
 def recipe_from_args(a):
-    s = dict(DEFAULTS)
+    s = {}  # normalize_settings fills the defaults; an empty base lets --look apply
     if a.recipe:
         s.update(json.loads(Path(a.recipe).read_text(encoding="utf-8")))
-    for key, val in (("algorithm", a.algorithm), ("palette", a.palette), ("colorMode", a.color_mode),
+    for key, val in (("look", a.look), ("algorithm", a.algorithm), ("palette", a.palette), ("colorMode", a.color_mode),
                      ("scale", a.scale), ("strength", a.strength), ("seed", a.seed),
                      ("brightness", a.brightness), ("contrast", a.contrast), ("saturation", a.saturation),
                      ("gamma", a.gamma), ("adaptive", a.adaptive), ("sharpen", a.sharpen)):
@@ -90,6 +91,9 @@ def main(argv=None):
                 group = al["group"]
                 print(f"  {group}")
             print(f"    {al['id']:<24}{al['name']}")
+        print("\nLooks:")
+        for lk in LOOKS:
+            print(f"    {lk['id']:<24}{lk['name']}")
         print("\nPalettes:")
         for p in PALETTES:
             print(f"    {p['id']:<24}{p['name']} ({len(p['colors'])})")

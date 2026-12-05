@@ -91,3 +91,30 @@ def test_dot_class_matrix_is_permutation():
     from opendither.core import _DOT_CLASS
 
     assert sorted(_DOT_CLASS.ravel().tolist()) == list(range(64))
+
+
+def test_looks_match_spec_and_are_valid():
+    assert json.loads((SPEC / "looks.json").read_text(encoding="utf-8")) == od.LOOKS
+    for look in od.LOOKS:
+        s = od.normalize_settings({"look": look["id"]})
+        assert s["algorithm"] == look["recipe"]["algorithm"], look["id"]
+        assert s["adaptive"] or od.find_palette(s["palette"]), look["id"]
+
+
+def test_look_is_a_base_that_explicit_keys_override():
+    s = od.normalize_settings({"look": "newspaper", "contrast": -5})
+    assert s["algorithm"] == "halftone-8" and s["palette"] == "newsprint" and s["contrast"] == -5
+    assert od.normalize_settings({"look": "no-such-look"})["algorithm"] == od.DEFAULTS["algorithm"]
+
+
+def test_cli_look_and_list(tmp_path, capsys):
+    from PIL import Image
+
+    from opendither.cli import main
+
+    src = tmp_path / "in.png"
+    Image.fromarray(make_test_image(32, 24)).save(src)
+    assert main([str(src), "-o", str(tmp_path / "out.png"), "--look", "pocket-console", "--scale", "1"]) == 0
+    out = np.asarray(Image.open(tmp_path / "out.png").convert("RGB"))
+    assert {od.to_hex(c) for c in out.reshape(-1, 3)} <= set(od.find_palette("pocket-green")["colors"])
+    assert main(["--list"]) == 0 and "pocket-console" in capsys.readouterr().out

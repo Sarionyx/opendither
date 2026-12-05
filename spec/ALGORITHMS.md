@@ -29,6 +29,9 @@ A recipe is a JSON object. Missing keys take the default.
 | `adaptive`    | integer                  | `0`                 | 0 = off, 2 – 256 = build palette from the image with median cut (§5) |
 | `sharpen`     | number                   | `0`                 | 0 – 100. Unsharp mask before dithering (§4) |
 
+`look` (optional): the id of an entry in `spec/looks.json`. Its `recipe` is applied first and every
+other key in the recipe overrides it.
+
 Numbers outside their range are clamped. `scale`, `seed` and `adaptive` are truncated to integers
 (`adaptive` of 1 counts as 0).
 

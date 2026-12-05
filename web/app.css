@@ -227,3 +227,5 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px va
   .menubar-title { display: none; }
   .optionsbar .ghost, .opt-zoom, .optionsbar .sep { display: none; }
 }
+
+.looks { display: flex; flex-wrap: wrap; gap: 4px; }

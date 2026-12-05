@@ -20,7 +20,7 @@ from .core import (
     resolve_palette,
     to_hex,
 )
-from .palettes import PALETTES, find_palette
+from .palettes import LOOKS, PALETTES, find_look, find_palette
 
 __version__ = "0.1.0"
 
@@ -39,7 +39,7 @@ def dither_file(src, dst=None, settings=None, export_scale=1, **kw):
 
 
 __all__ = [
-    "ALGORITHMS", "DEFAULTS", "ENGINE", "KERNELS", "PALETTES", "DitherResult", "dither", "dither_file",
-    "find_palette", "get_matrix", "lowbias32", "median_cut", "normalize_settings", "parse_color",
+    "ALGORITHMS", "DEFAULTS", "ENGINE", "KERNELS", "LOOKS", "PALETTES", "DitherResult", "dither", "dither_file",
+    "find_look", "find_palette", "get_matrix", "lowbias32", "median_cut", "normalize_settings", "parse_color",
     "resolve_palette", "to_hex", "__version__",
 ]

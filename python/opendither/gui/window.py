@@ -16,11 +16,11 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSpinBox, QTabBar, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
-from .. import ALGORITHMS, DEFAULTS, ENGINE, KERNELS, PALETTES, __version__, dither, find_palette, normalize_settings
+from .. import ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings
 from ..core import resolve_palette, to_hex
 from . import icons
 from .canvas import Canvas, Navigator
-from .widgets import Section, Segmented, SliderField, SwatchBar, field_label
+from .widgets import FlowLayout, Section, Segmented, SliderField, SwatchBar, field_label
 
 TOOL_NAMES = {"hand": "Hand Tool", "zoom": "Zoom Tool", "compare": "Compare Tool"}
 ALGO_NAMES = {a["id"]: a["name"] for a in ALGORITHMS}
@@ -285,6 +285,19 @@ class MainWindow(QMainWindow):
         v = QVBoxLayout(inner)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(0)
+
+        # ---- Looks
+        s = Section("Looks")
+        looks = QWidget()
+        flow = FlowLayout(looks, 4)
+        for look in LOOKS:
+            b = QPushButton(look["name"])
+            b.setProperty("small", True)
+            b.setToolTip(f"Apply the {look['name']} look (replaces current settings)")
+            b.clicked.connect(lambda _=False, r=look["recipe"]: self.apply_recipe(r))
+            flow.addWidget(b)
+        s.add_row(None, looks)
+        v.addWidget(s)
 
         # ---- Dither
         s = Section("Dither")
