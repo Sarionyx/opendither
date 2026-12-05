@@ -396,7 +396,7 @@
 
   // ------------------------------------------------------------------ image loading
   function loadFromSource(source, name) {
-    var w = source.naturalWidth || source.width, hgt = source.naturalHeight || source.height;
+    var w = source.naturalWidth || source.videoWidth || source.width, hgt = source.naturalHeight || source.videoHeight || source.height;
     if (w * hgt > 50e6) { toast('Image is too large (max 50 megapixels)'); return; }
     el.orig.width = el.out.width = w; el.orig.height = el.out.height = hgt;
     var ctx = el.orig.getContext('2d', { willReadFrequently: true });
@@ -415,6 +415,7 @@
   }
 
   function loadFile(file) {
+    stopWebcam();
     if (!file || !/^image\//.test(file.type)) { if (file) toast('Not an image: ' + file.name); return; }
     var url = URL.createObjectURL(file), img = new Image();
     img.onload = function () { loadFromSource(img, file.name || 'Pasted image.png'); URL.revokeObjectURL(url); };
@@ -423,6 +424,7 @@
   }
 
   function makeSample() {
+    stopWebcam();
     var c = document.createElement('canvas'), W = 960, H = 640;
     c.width = W; c.height = H;
     var g = c.getContext('2d');
@@ -447,11 +449,62 @@
   }
 
   function closeDoc() {
+    stopWebcam();
     state.image = state.result = null;
     el.empty.hidden = false; el.tabs.hidden = true;
     el.orig.width = el.out.width = 0;
     el.nav.width = 0; el.navRect.style.display = 'none';
     updateStatus();
+  }
+
+  // ------------------------------------------------------------------ webcam
+  // Live mode: each frame goes through the normal render path. A frame is only captured when the
+  // previous render has finished, so slow algorithms lower the frame rate instead of queuing up.
+  function toggleWebcam() { if (state.webcam) stopWebcam(); else startWebcam(); }
+
+  function startWebcam() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('The camera needs https or localhost');
+    navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (stream) {
+      var video = document.createElement('video');
+      video.muted = true; video.playsInline = true; video.srcObject = stream;
+      video.onloadedmetadata = function () {
+        video.play();
+        loadFromSource(video, 'Webcam');
+        state.webcam = { stream: stream, video: video, raf: 0 };
+        updateWebcamButton();
+        webcamTick();
+      };
+    }, function (err) { toast('Camera unavailable: ' + ((err && err.name) || err)); });
+  }
+
+  function webcamTick() {
+    var cam = state.webcam;
+    if (!cam) return;
+    if (!busy && cam.video.readyState >= 2 && state.image) {
+      var w = state.image.width, hgt = state.image.height, ctx = el.orig.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(cam.video, 0, 0, w, hgt);
+      state.image = ctx.getImageData(0, 0, w, hgt);
+      if (worker) worker.postMessage({ type: 'load', image: { data: state.image.data, width: w, height: hgt } });
+      requestRender();
+    }
+    cam.raf = requestAnimationFrame(webcamTick);
+  }
+
+  /** Stops the camera; the last frame stays open as a normal document. */
+  function stopWebcam() {
+    var cam = state.webcam;
+    if (!cam) return;
+    cancelAnimationFrame(cam.raf);
+    cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    state.webcam = null;
+    if (state.image) state.name = 'Webcam snapshot.png';
+    updateWebcamButton();
+    updateStatus();
+  }
+
+  function updateWebcamButton() {
+    $('#camBtn').textContent = state.webcam ? 'Stop Camera' : 'Webcam';
+    $('#camBtn').classList.toggle('live', !!state.webcam);
   }
 
   // ------------------------------------------------------------------ view (zoom/pan/compare)
@@ -697,6 +750,7 @@
   var COMMANDS = {
     open: function () { $('#fileInput').click(); },
     sample: makeSample,
+    webcam: toggleWebcam,
     export: doExport,
     copy: doCopy,
     paste: doPaste,

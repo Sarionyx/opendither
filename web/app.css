@@ -229,3 +229,5 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px va
 }
 
 .looks { display: flex; flex-wrap: wrap; gap: 4px; }
+.btn.live { border-color: #e5484d; color: #ffb4b6; }
+.btn.live::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; margin-right: 6px; vertical-align: 1px; }

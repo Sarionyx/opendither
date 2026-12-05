@@ -19,6 +19,7 @@
         <div class="menu-pop">
           <button data-cmd="open">Open…<kbd>Ctrl+O</kbd></button>
           <button data-cmd="sample">Open Sample Image</button>
+          <button data-cmd="webcam">Live Webcam</button>
           <hr>
           <button data-cmd="export">Export Image…<kbd>Ctrl+S</kbd></button>
           <hr>
@@ -68,6 +69,7 @@
     <label class="check"><input type="checkbox" id="compareToggle"><span class="box"></span>Split compare</label>
     <div class="spacer"></div>
     <span class="busy" id="busy" hidden><i></i>Rendering</span>
+    <button class="btn" data-cmd="webcam" id="camBtn" title="Live dithered camera. Press again to freeze the frame.">Webcam</button>
     <button class="btn" data-cmd="open">Open</button>
     <button class="btn primary" data-cmd="export">Export</button>
   </div>
@@ -104,6 +106,7 @@
             <div class="row">
               <button class="btn primary" data-cmd="open">Open Image…</button>
               <button class="btn" data-cmd="sample">Try a Sample</button>
+              <button class="btn" data-cmd="webcam">Webcam</button>
             </div>
             <small>Everything runs locally in your browser. Nothing is uploaded.</small>
           </div>
