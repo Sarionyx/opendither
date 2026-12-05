@@ -1,0 +1,89 @@
+name: release
+
+# Push a tag like v0.1.0 to build the wheel and the standalone apps, test them, and publish a release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install build && python -m build python --outdir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/*
+
+  apps:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, asset: OpenDither-Windows.exe }
+          - { os: macos-latest, asset: OpenDither-macOS.zip }
+          - { os: ubuntu-latest, asset: OpenDither-Linux.tar.gz }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Qt runtime libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - run: pip install "./python[gui]" pyinstaller
+      - name: Build
+        # one file on Windows and Linux; macOS needs an .app bundle
+        run: >
+          pyinstaller --noconfirm --windowed --name OpenDither
+          --paths python --collect-submodules opendither --collect-data opendither
+          ${{ runner.os != 'macOS' && '--onefile' || '' }}
+          python/packaging/opendither_app.py
+      - name: Self-test and package
+        timeout-minutes: 5
+        env:
+          QT_QPA_PLATFORM: offscreen
+          OPENDITHER_SELFTEST_LOG: selftest.log
+        run: |
+          case "$RUNNER_OS" in
+            Windows) ./dist/OpenDither.exe --self-test && mv dist/OpenDither.exe "${{ matrix.asset }}" ;;
+            macOS)   ./dist/OpenDither.app/Contents/MacOS/OpenDither --self-test && ditto -c -k --keepParent dist/OpenDither.app "${{ matrix.asset }}" ;;
+            Linux)   ./dist/OpenDither --self-test && tar -czf "${{ matrix.asset }}" -C dist OpenDither ;;
+          esac || { cat selftest.log 2>/dev/null; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  publish:
+    needs: [wheel, apps]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # the only job allowed to write: it creates the release
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" 'index($0, "## " v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || echo "See CHANGELOG.md" > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: notes.md
+          files: assets/*
