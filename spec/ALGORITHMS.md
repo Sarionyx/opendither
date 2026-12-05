@@ -82,7 +82,7 @@ skipped.
 | id | group | notes |
 |----|-------|-------|
 | `threshold` | none | nearest palette color, no dithering |
-| `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson` | error diffusion | §7 |
+| `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson`, `stevenson-arce`, `fan`, `shiau-fan`, `shiau-fan-2` | error diffusion | §7 |
 | `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal` | ordered | §8 |
 | `random` | noise | seeded hash noise |
 | `ign` | noise | interleaved gradient noise |
@@ -105,6 +105,10 @@ Kernels are lists of `(dx, dy, weight)` with a divisor. The coefficient is `weig
 | sierra-two-row | 16 | (1,0,4) (2,0,3) (-2,1,1) (-1,1,2) (0,1,3) (1,1,2) (2,1,1) |
 | sierra-lite | 4 | (1,0,2) (-1,1,1) (0,1,1) |
 | atkinson | 8 | (1,0,1) (2,0,1) (-1,1,1) (0,1,1) (1,1,1) (0,2,1) |
+| stevenson-arce | 200 | (2,0,32) (-3,1,12) (-1,1,26) (1,1,30) (3,1,16) (-2,2,12) (0,2,26) (2,2,12) (-3,3,5) (-1,3,12) (1,3,12) (3,3,5) |
+| fan | 16 | (1,0,7) (-2,1,1) (-1,1,3) (0,1,5) |
+| shiau-fan | 8 | (1,0,4) (-3,1,1) (-2,1,1) (-1,1,2) |
+| shiau-fan-2 | 16 | (1,0,8) (-4,1,1) (-3,1,1) (-2,1,2) (-1,1,4) |
 
 Rows are processed top to bottom. With `serpentine`, odd rows (`y % 2 == 1`) run right to left and
 every `dx` is negated. For each pixel: pick the nearest palette color `p` for the current values

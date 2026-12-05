@@ -30,6 +30,11 @@ KERNELS = {
     "sierra-two-row": (16, [(1, 0, 4), (2, 0, 3), (-2, 1, 1), (-1, 1, 2), (0, 1, 3), (1, 1, 2), (2, 1, 1)]),
     "sierra-lite": (4, [(1, 0, 2), (-1, 1, 1), (0, 1, 1)]),
     "atkinson": (8, [(1, 0, 1), (2, 0, 1), (-1, 1, 1), (0, 1, 1), (1, 1, 1), (0, 2, 1)]),
+    "stevenson-arce": (200, [(2, 0, 32), (-3, 1, 12), (-1, 1, 26), (1, 1, 30), (3, 1, 16), (-2, 2, 12), (0, 2, 26),
+                             (2, 2, 12), (-3, 3, 5), (-1, 3, 12), (1, 3, 12), (3, 3, 5)]),
+    "fan": (16, [(1, 0, 7), (-2, 1, 1), (-1, 1, 3), (0, 1, 5)]),
+    "shiau-fan": (8, [(1, 0, 4), (-3, 1, 1), (-2, 1, 1), (-1, 1, 2)]),
+    "shiau-fan-2": (16, [(1, 0, 8), (-4, 1, 1), (-3, 1, 1), (-2, 1, 2), (-1, 1, 4)]),
 }
 
 ALGORITHMS = [
@@ -43,6 +48,10 @@ ALGORITHMS = [
     {"id": "sierra-two-row", "name": "Sierra Two-Row", "group": "Error diffusion"},
     {"id": "sierra-lite", "name": "Sierra Lite", "group": "Error diffusion"},
     {"id": "atkinson", "name": "Atkinson", "group": "Error diffusion"},
+    {"id": "stevenson-arce", "name": "Stevenson–Arce", "group": "Error diffusion"},
+    {"id": "fan", "name": "Fan", "group": "Error diffusion"},
+    {"id": "shiau-fan", "name": "Shiau–Fan", "group": "Error diffusion"},
+    {"id": "shiau-fan-2", "name": "Shiau–Fan 2", "group": "Error diffusion"},
     {"id": "bayer-2", "name": "Bayer 2×2", "group": "Ordered"},
     {"id": "bayer-4", "name": "Bayer 4×4", "group": "Ordered"},
     {"id": "bayer-8", "name": "Bayer 8×8", "group": "Ordered"},

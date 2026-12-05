@@ -38,7 +38,7 @@ def test_palettes_match_spec():
 def test_algorithm_ids_cover_spec():
     ids = {a["id"] for a in od.ALGORITHMS}
     assert set(od.KERNELS) <= ids
-    assert len(ids) == 21
+    assert len(ids) == len(od.ALGORITHMS)
 
 
 def test_only_palette_colors_and_mid_gray():

@@ -65,6 +65,30 @@
     },
     {
       "settings": {
+        "algorithm": "stevenson-arce"
+      },
+      "sha256": "48641fbdcd4473b2b2fbd0054a65b50a5addcc028c37b80f12e913f982d663e9"
+    },
+    {
+      "settings": {
+        "algorithm": "fan"
+      },
+      "sha256": "3cc1e3b7ebca3f78c9d3b7800efd6e1ae1c61df563abe686009daf9c1825429f"
+    },
+    {
+      "settings": {
+        "algorithm": "shiau-fan"
+      },
+      "sha256": "9a01dfa89edcc618ca38102aa13c25779837f4b4f1bc5ede1d80238be17df39b"
+    },
+    {
+      "settings": {
+        "algorithm": "shiau-fan-2"
+      },
+      "sha256": "eb08c597a76f32f2e9aa91dc3b6f9274bf90929a3b40694dc2ada641c83dbcf1"
+    },
+    {
+      "settings": {
         "algorithm": "bayer-2"
       },
       "sha256": "82f91466c81a32ac1ee7b2cebed1ff3528f05abfe13f79037875f00bdb96add6"
