@@ -16,6 +16,7 @@ Workers, bundlers and Node.
 |---|---|---|
 | `src` | image URL (same origin, or served with CORS headers) | |
 | `alt` | accessible description | |
+| `look` | start from a ready-made look (see `OpenDither.looks`); other attributes override it | |
 | `algorithm` | see `OpenDither.algorithms` | `floyd-steinberg` |
 | `palette` | preset id (`1-bit`, `newsprint`, `vapor`…) or `#hex,#hex,…` | `1-bit` |
 | `color-mode` | `luminance` or `rgb` | `luminance` |
@@ -25,6 +26,7 @@ Workers, bundlers and Node.
 | `seed` | integer (`random` algorithm) | `1` |
 | `brightness`, `contrast`, `saturation` | -100–100 | `0` |
 | `gamma` | 0.1–5 | `1` |
+| `sharpen` | 0–100, unsharp mask before dithering | `0` |
 | `invert` | `true` / `false` | `false` |
 | `adaptive` | 2–256 to extract a palette from the image, 0 = off | `0` |
 | `settings` | a full JSON recipe | |
@@ -62,7 +64,7 @@ const result = OpenDither.dither(imageData, {    // anything with {data: RGBA, w
 const canvas = OpenDither.ditherToCanvas(document.querySelector('img'), { algorithm: 'atkinson' });
 ```
 
-Also exported: `algorithms`, `palettes`, `defaults`, `kernels`, `normalizeSettings`,
+Also exported: `algorithms`, `looks`, `palettes`, `defaults`, `kernels`, `normalizeSettings`,
 `resolvePalette`, `parseColor`, `toHex`, `medianCut`, `getMatrix`.
 
 ## Tests

@@ -21,11 +21,16 @@ preview uses a smaller proxy for big images; exports are always full resolution.
 ## CLI
 
 ```bash
-opendither photo.jpg -a atkinson -p newsprint --scale 2
+opendither photo.jpg --look newspaper
+opendither photo.jpg -a atkinson -p newsprint --scale 2 --sharpen 30
+opendither clip.gif --look pocket-console        # animated GIF/WebP/APNG: every frame, timing kept
 opendither photo.jpg -a bayer-8 -m rgb --adaptive 8 --export-scale 4 -o big.png
 opendither photos/ -o out/ --recipe my-look.json --format webp
-opendither --list
+opendither --list                                  # algorithms, looks, palettes
 ```
+
+For video, extract frames first (for example `ffmpeg -i clip.mp4 frames/%04d.png`), then run
+`opendither frames/ -o out/` and reassemble them.
 
 ## Library
 
@@ -39,6 +44,7 @@ res.palette        # ['#000000', '#ffffff']
 res.save("out.png", scale=2)
 
 od.dither_file("photo.jpg", "out.png", algorithm="halftone-8", palette="riso")
+od.dither(img, look="vaporwave", contrast=10)   # start from a look, override anything
 ```
 
 Accepts PIL images or numpy arrays (grayscale, RGB or RGBA). Settings follow the recipe format in
