@@ -118,3 +118,21 @@ def test_cli_look_and_list(tmp_path, capsys):
     out = np.asarray(Image.open(tmp_path / "out.png").convert("RGB"))
     assert {od.to_hex(c) for c in out.reshape(-1, 3)} <= set(od.find_palette("pocket-green")["colors"])
     assert main(["--list"]) == 0 and "pocket-console" in capsys.readouterr().out
+
+
+def test_cli_keeps_gif_animation(tmp_path):
+    from PIL import Image, ImageSequence
+
+    from opendither.cli import main
+
+    frames = [Image.fromarray(np.roll(make_test_image(40, 30), 7 * i, axis=1)).convert("RGB") for i in range(3)]
+    src = tmp_path / "clip.gif"
+    frames[0].save(src, save_all=True, append_images=frames[1:], duration=[80, 120, 160], loop=0)
+    assert main([str(src), "--look", "ega-retro", "--save-recipe", str(tmp_path / "r.json")]) == 0
+    with Image.open(tmp_path / "clip-dithered.gif") as out:
+        got = [(f.copy().convert("RGB"), f.info["duration"]) for f in ImageSequence.Iterator(out)]
+    assert [d for _, d in got] == [80, 120, 160]
+    allowed = set(od.find_palette("ega-16")["colors"])
+    for img, _ in got:
+        assert {od.to_hex(c) for c in np.asarray(img).reshape(-1, 3)} <= allowed
+    assert json.loads((tmp_path / "r.json").read_text())["palette"] == "ega-16"

@@ -6,9 +6,10 @@ import json
 import sys
 from pathlib import Path
 
-from . import ALGORITHMS, ENGINE, LOOKS, PALETTES, __version__, dither
+from . import ALGORITHMS, ENGINE, LOOKS, PALETTES, __version__, dither, normalize_settings, parse_color
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+ANIMATED_EXT = {".gif", ".webp", ".png"}  # .png is written as APNG
 
 
 def build_parser():
@@ -19,6 +20,7 @@ def build_parser():
                "  opendither photo.jpg -a atkinson -p newsprint --scale 2\n"
                "  opendither photos/ -o out/ --recipe my-look.json\n"
                "  opendither photo.jpg -a bayer-8 --color-mode rgb --adaptive 8 --export-scale 4\n"
+               "  opendither clip.gif --look pocket-console      (animated GIF/WebP/APNG keep every frame)\n"
                "  opendither --list",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -41,7 +43,8 @@ def build_parser():
     p.add_argument("--invert", action="store_true")
     p.add_argument("--adaptive", type=int, help="build an N-color palette from the image")
     p.add_argument("--export-scale", type=int, default=1, help="upscale the output N times (nearest neighbour)")
-    p.add_argument("--format", default="png", help="output format when writing to a folder (png, webp, jpg...)")
+    p.add_argument("--format", help="output format when writing to a folder (png, webp, gif, jpg...); "
+                                    "default: png, or the input's format for animations")
     p.add_argument("--save-recipe", help="write the effective recipe to this JSON file")
     p.add_argument("--list", action="store_true", help="list algorithms and palettes")
     p.add_argument("--version", action="version", version=f"opendither {__version__} (engine: {ENGINE})")
@@ -63,6 +66,31 @@ def recipe_from_args(a):
     if a.invert:
         s["invert"] = True
     return s
+
+
+def save_animation(im, dst, recipe, scale=1):
+    """Dither every frame of an animated image and save it keeping frame timing and looping.
+    Returns (frame count, total milliseconds)."""
+    from PIL import Image, ImageSequence
+
+    frames, durations, total = [], [], 0.0
+    for frame in ImageSequence.Iterator(im):
+        # ponytail: frames are dithered as opaque images; GIF transparency is not carried over
+        res = dither(frame.convert("RGBA"), recipe)
+        total += res.ms
+        out = res.to_pil().convert("RGB")
+        if scale > 1:
+            out = out.resize((out.width * scale, out.height * scale), Image.NEAREST)
+        if dst.suffix.lower() == ".gif":  # map exactly onto the palette, no second dither
+            flat = [v for c in res.palette for v in parse_color(c)]
+            pal = Image.new("P", (1, 1))
+            pal.putpalette(flat + [0] * (768 - len(flat)))
+            out = out.quantize(palette=pal, dither=Image.Dither.NONE)
+        frames.append(out)
+        durations.append(frame.info.get("duration", im.info.get("duration", 100)))
+    frames[0].save(dst, save_all=True, append_images=frames[1:], duration=durations,
+                   loop=im.info.get("loop", 0))
+    return len(frames), total
 
 
 def collect(inputs):
@@ -114,17 +142,24 @@ def main(argv=None):
         out_dir.mkdir(parents=True, exist_ok=True)
 
     for f in files:
-        if single:
-            dst = Path(a.output) if a.output else f.with_name(f.stem + "-dithered.png")
-        else:
-            dst = out_dir / f"{f.stem}-dithered.{a.format.lstrip('.')}"
         with Image.open(f) as im:
+            animated = getattr(im, "n_frames", 1) > 1
+            # animations keep their own format unless one is asked for; stills default to PNG
+            ext = "." + (a.format or (f.suffix.lstrip(".").lower() if animated else "png")).lstrip(".")
+            if single:
+                dst = Path(a.output) if a.output else f.with_name(f.stem + "-dithered" + ext)
+            else:
+                dst = out_dir / f"{f.stem}-dithered{ext}"
+            if animated and dst.suffix.lower() in ANIMATED_EXT:
+                n, ms = save_animation(im, dst, recipe, a.export_scale)
+                print(f"{f} -> {dst}  ({n} frames, {ms:.0f} ms)")
+                continue
             res = dither(im, recipe)
         res.save(dst, scale=a.export_scale)
         print(f"{f} -> {dst}  ({res.width}x{res.height}, {len(res.palette)} colors, {res.ms:.0f} ms)")
 
     if a.save_recipe:
-        Path(a.save_recipe).write_text(json.dumps(res.settings, indent=2), encoding="utf-8")
+        Path(a.save_recipe).write_text(json.dumps(normalize_settings(recipe), indent=2), encoding="utf-8")
     return 0
 
 
