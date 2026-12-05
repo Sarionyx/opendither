@@ -22,7 +22,7 @@ test('every algorithm outputs only palette colors and keeps mid-gray near 50%', 
 });
 
 test('matrices are permutations of (k+0.5)/n²', () => {
-  for (const id of ['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16', 'cluster-4', 'halftone-8', 'lines-h', 'lines-v', 'diagonal']) {
+  for (const id of ['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16', 'cluster-4', 'halftone-8', 'lines-h', 'lines-v', 'diagonal', 'blue-noise']) {
     const m = OD.getMatrix(id), seen = new Set();
     for (const t of m.t) seen.add(Math.round(t * m.n * m.n - 0.5));
     assert.strictEqual(seen.size, m.n * m.n, id);
@@ -54,6 +54,11 @@ test('palette parsing', () => {
 test('built-in palettes match spec/palettes.json', () => {
   const spec = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'spec', 'palettes.json'), 'utf8'));
   assert.deepStrictEqual(OD.palettes, spec);
+});
+
+test('embedded blue-noise table matches spec', () => {
+  const spec = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'spec', 'blue-noise-64.txt'), 'utf8').trim();
+  assert.ok(require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'opendither.js'), 'utf8').includes("'" + spec + "'"));
 });
 
 console.log(`${n} sanity tests passed`);

@@ -83,7 +83,7 @@ skipped.
 |----|-------|-------|
 | `threshold` | none | nearest palette color, no dithering |
 | `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson`, `stevenson-arce`, `fan`, `shiau-fan`, `shiau-fan-2` | error diffusion | §7 |
-| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal` | ordered | §8 |
+| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal`, `blue-noise` | ordered | §8 |
 | `random` | noise | seeded hash noise |
 | `ign` | noise | interleaved gradient noise |
 
@@ -136,6 +136,10 @@ one-color palette has spread 0.
   - `lines-h` (n=4): `f = |Y - n|`
   - `lines-v` (n=4): `f = |X - n|`
   - `diagonal` (n=8): `f = |2*((x + y) mod n) + 1 - n|`
+- `blue-noise` (n=64): ranks `R` are data, stored in `spec/blue-noise-64.txt` as base64 of 4096
+  little-endian uint16 values in raster order; `t = (R + 0.5) / 4096`. The table was produced by
+  `spec/tools/make_blue_noise.py` (void-and-cluster); implementations embed the data, they do not
+  regenerate it.
 
 **Noise**:
 

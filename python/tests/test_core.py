@@ -66,3 +66,16 @@ def test_recipe_normalization():
     assert s["invert"] is False and s["algorithm"] == "floyd-steinberg"
     assert od.resolve_palette("#000, #fff") == [(0, 0, 0), (255, 255, 255)]
     assert od.parse_color("#fa0") == (255, 170, 0)
+
+
+def test_matrices_are_permutations():
+    for algo in ("bayer-2", "bayer-16", "cluster-4", "halftone-8", "lines-h", "diagonal", "blue-noise"):
+        m = od.get_matrix(algo)
+        n = m.shape[0]
+        assert sorted(np.round(m.ravel() * n * n - 0.5).astype(int)) == list(range(n * n)), algo
+
+
+def test_embedded_blue_noise_matches_spec():
+    from opendither._bluenoise import BLUE_NOISE_64
+
+    assert BLUE_NOISE_64 == (SPEC / "blue-noise-64.txt").read_text().strip()

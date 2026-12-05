@@ -143,6 +143,12 @@
     },
     {
       "settings": {
+        "algorithm": "blue-noise"
+      },
+      "sha256": "a400e8a7941ee20ae0e9433f75ad7d08bc97e49966953e4459e7de3c33bc91af"
+    },
+    {
+      "settings": {
         "algorithm": "random"
       },
       "sha256": "6eae53da86fe4c337f993159be47d591bdc739e3c426c718bde4b285ce6867b8"

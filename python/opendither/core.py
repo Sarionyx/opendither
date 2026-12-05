@@ -1,6 +1,7 @@
 """OpenDither core. Implements spec/ALGORITHMS.md; outputs match spec/test-vectors.json."""
 from __future__ import annotations
 
+import base64
 import math
 import re
 import time
@@ -8,6 +9,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ._bluenoise import BLUE_NOISE_64
 from ._diffuse import ENGINE, diffuse
 from .palettes import PALETTES, find_palette
 
@@ -61,6 +63,7 @@ ALGORITHMS = [
     {"id": "lines-h", "name": "Lines Horizontal", "group": "Ordered"},
     {"id": "lines-v", "name": "Lines Vertical", "group": "Ordered"},
     {"id": "diagonal", "name": "Diagonal Lines", "group": "Ordered"},
+    {"id": "blue-noise", "name": "Blue Noise", "group": "Ordered"},
     {"id": "random", "name": "Random Noise", "group": "Noise"},
     {"id": "ign", "name": "Interleaved Gradient", "group": "Noise"},
 ]
@@ -196,6 +199,7 @@ _MATRIX_DEFS = {
     "lines-h": (4, lambda x, y, n: abs(2 * y + 1 - n)),
     "lines-v": (4, lambda x, y, n: abs(2 * x + 1 - n)),
     "diagonal": (8, lambda x, y, n: abs(2 * ((x + y) % n) + 1 - n)),
+    "blue-noise": BLUE_NOISE_64,
 }
 _matrix_cache = {}
 
@@ -208,6 +212,10 @@ def get_matrix(algo_id):
     if isinstance(d, int):
         n = d
         t = (_bayer(n) + 0.5) / (n * n)
+    elif isinstance(d, str):  # precomputed ranks, uint16 little-endian
+        ranks = np.frombuffer(base64.b64decode(d), dtype="<u2")
+        n = math.isqrt(ranks.size)
+        t = ((ranks.astype(np.float64) + 0.5) / (n * n)).reshape(n, n)
     else:
         n, f = d
         b = _bayer(n)
