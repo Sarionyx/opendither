@@ -1,6 +1,6 @@
 {
   "name": "opendither",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Open-source image dithering: 20+ algorithms, palettes, zero dependencies. Library + <open-dither> web component.",
   "main": "src/opendither.js",
   "browser": "src/opendither.js",

@@ -22,7 +22,7 @@ from .core import (
 )
 from .palettes import PALETTES, find_palette
 
-__version__ = "1.0.0"
+__version__ = "0.1.0"
 
 
 def dither_file(src, dst=None, settings=None, export_scale=1, **kw):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opendither"
-version = "1.0.0"
+version = "0.1.0"
 description = "Open-source image dithering: 21 algorithms, palettes, pixel scaling. Library, CLI and desktop app."
 readme = "README.md"
 license = "MIT"
@@ -30,3 +30,6 @@ opendither-gui = "opendither.gui:main"
 
 [tool.setuptools.packages.find]
 include = ["opendither*"]
+
+[tool.setuptools.package-data]
+"opendither.gui" = ["assets/*.svg"]
