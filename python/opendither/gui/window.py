@@ -452,8 +452,9 @@ class MainWindow(QMainWindow):
         try:
             i = self.algo_combo.findData(s["algorithm"])
             self.algo_combo.setCurrentIndex(i)
-            diffusion = s["algorithm"] in KERNELS
-            self.f_strength.set_label("Diffusion %" if diffusion else "Spread %")
+            diffusion = s["algorithm"] in KERNELS  # serpentine only applies to kernel diffusion
+            spreads = s["algorithm"] not in KERNELS and s["algorithm"] not in ("riemersma", "dot-diffusion")
+            self.f_strength.set_label("Spread %" if spreads else "Diffusion %")
             self.f_strength.set_value(s["strength"] * 100)
             self.f_strength.setEnabled(s["algorithm"] != "threshold")
             self.serp.setChecked(bool(s["serpentine"]))

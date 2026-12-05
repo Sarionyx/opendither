@@ -210,7 +210,7 @@
 
     slider(s1, {
       key: 'strength', label: 'Strength', min: 0, max: 200, step: 1, mult: 100,
-      labelFn: function () { return isDiffusion() ? 'Diffusion %' : 'Spread %'; },
+      labelFn: function () { return isDiffusion() || /riemersma|dot-diffusion/.test(state.settings.algorithm) ? 'Diffusion %' : 'Spread %'; },
       enabled: function () { return state.settings.algorithm !== 'threshold'; }
     });
     checkbox(s1, { key: 'serpentine', text: 'Serpentine scan', visible: isDiffusion });

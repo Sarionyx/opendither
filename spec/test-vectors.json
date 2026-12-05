@@ -89,6 +89,18 @@
     },
     {
       "settings": {
+        "algorithm": "riemersma"
+      },
+      "sha256": "4abd366d8243bf273ed34abcf8f0f5c44871a8f1d685871e20486faaca7c2838"
+    },
+    {
+      "settings": {
+        "algorithm": "dot-diffusion"
+      },
+      "sha256": "188efb45df76a20b06b6a434249d0e6327f4f8e8fa65371865829daffc08d91b"
+    },
+    {
+      "settings": {
         "algorithm": "bayer-2"
       },
       "sha256": "82f91466c81a32ac1ee7b2cebed1ff3528f05abfe13f79037875f00bdb96add6"

@@ -66,6 +66,8 @@
     { id: 'fan', name: 'Fan', group: 'Error diffusion' },
     { id: 'shiau-fan', name: 'Shiau–Fan', group: 'Error diffusion' },
     { id: 'shiau-fan-2', name: 'Shiau–Fan 2', group: 'Error diffusion' },
+    { id: 'riemersma', name: 'Riemersma (Hilbert)', group: 'Error diffusion' },
+    { id: 'dot-diffusion', name: 'Dot Diffusion (Knuth)', group: 'Error diffusion' },
     { id: 'bayer-2', name: 'Bayer 2×2', group: 'Ordered' },
     { id: 'bayer-4', name: 'Bayer 4×4', group: 'Ordered' },
     { id: 'bayer-8', name: 'Bayer 8×8', group: 'Ordered' },
@@ -381,6 +383,70 @@
     }
   }
 
+  // Riemersma: error carried along a Hilbert curve with a 16-entry weighted queue (spec §7.1).
+  function riemersma(buf, w, h, C, pv, k, strength, out) {
+    var n = 1, Q = 16, head = 0;
+    while (n < w || n < h) n *= 2;
+    var q = new Float64Array(Q * C), v = new Float64Array(C), rw = new Float64Array(Q);
+    for (var j = 0; j < Q; j++) rw[j] = (j + 1) / 136;
+    for (var d = 0; d < n * n; d++) {
+      var x = 0, y = 0, t = d, sz = 1;
+      while (sz < n) {
+        var rx = 1 & (t >> 1), ry = 1 & (t ^ rx);
+        if (ry === 0) {
+          if (rx === 1) { x = sz - 1 - x; y = sz - 1 - y; }
+          var tmp = x; x = y; y = tmp;
+        }
+        x += sz * rx; y += sz * ry; t >>= 2; sz <<= 1;
+      }
+      if (x >= w || y >= h) continue;
+      var o = (y * w + x) * C;
+      for (var c = 0; c < C; c++) {
+        var acc = 0;
+        for (j = 0; j < Q; j++) acc += rw[j] * q[((head + j) % Q) * C + c];
+        v[c] = buf[o + c] + acc;
+      }
+      var p = nearest(v, 0, pv, k, C);
+      out[y * w + x] = p;
+      for (c = 0; c < C; c++) q[head * C + c] = (v[c] - pv[p * C + c]) * strength;
+      head = (head + 1) % Q;
+    }
+  }
+
+  // Knuth's dot diffusion class matrix and neighbours (dx, dy, weight), spec §7.2.
+  var DOT_CLASS = [
+    34, 48, 40, 32, 29, 15, 23, 31, 42, 58, 56, 53, 21, 5, 7, 10, 50, 62, 61, 45, 13, 1, 2, 18,
+    38, 46, 54, 37, 25, 17, 9, 26, 28, 14, 22, 30, 35, 49, 41, 33, 20, 4, 6, 11, 43, 59, 57, 52,
+    12, 0, 3, 19, 51, 63, 60, 44, 24, 16, 8, 27, 39, 47, 55, 36
+  ];
+  var DOT_NEIGHBOURS = [[-1, -1, 1], [0, -1, 2], [1, -1, 1], [-1, 0, 2], [1, 0, 2], [-1, 1, 1], [0, 1, 2], [1, 1, 1]];
+
+  function dotDiffuse(buf, w, h, C, pv, k, strength, out) {
+    var e = new Float64Array(C);
+    for (var cls = 0; cls < 64; cls++) {
+      var pos = DOT_CLASS.indexOf(cls), cx = pos % 8, cy = (pos - cx) / 8;
+      for (var y = cy; y < h; y += 8) {
+        for (var x = cx; x < w; x += 8) {
+          var o = (y * w + x) * C, p = nearest(buf, o, pv, k, C);
+          out[y * w + x] = p;
+          for (var c = 0; c < C; c++) e[c] = (buf[o + c] - pv[p * C + c]) * strength;
+          var W = 0, q, nb, nx, ny;
+          for (q = 0; q < 8; q++) {
+            nb = DOT_NEIGHBOURS[q]; nx = x + nb[0]; ny = y + nb[1];
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h && DOT_CLASS[(ny % 8) * 8 + (nx % 8)] > cls) W += nb[2];
+          }
+          if (W === 0) continue;
+          for (q = 0; q < 8; q++) {
+            nb = DOT_NEIGHBOURS[q]; nx = x + nb[0]; ny = y + nb[1];
+            if (!(nx >= 0 && nx < w && ny >= 0 && ny < h && DOT_CLASS[(ny % 8) * 8 + (nx % 8)] > cls)) continue;
+            var no = (ny * w + nx) * C, co = nb[2] / W;
+            for (c = 0; c < C; c++) buf[no + c] += e[c] * co;
+          }
+        }
+      }
+    }
+  }
+
   function thresholdDither(buf, w, h, C, pv, k, s, out) {
     var algo = s.algorithm, spread = spreadOf(pv, k, C);
     var mat = MATRIX_DEFS[algo] !== undefined ? getMatrix(algo) : null;
@@ -437,6 +503,8 @@
 
     var idx = new Uint16Array(n);
     if (KERNELS[s.algorithm]) errorDiffuse(work, w2, h2, C, pv, k, KERNELS[s.algorithm], s.serpentine, s.strength, idx);
+    else if (s.algorithm === 'riemersma') riemersma(work, w2, h2, C, pv, k, s.strength, idx);
+    else if (s.algorithm === 'dot-diffusion') dotDiffuse(work, w2, h2, C, pv, k, s.strength, idx);
     else thresholdDither(work, w2, h2, C, pv, k, s, idx);
 
     var out = new Uint8ClampedArray(w * h * 4), sc = s.scale;

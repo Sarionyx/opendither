@@ -79,3 +79,15 @@ def test_embedded_blue_noise_matches_spec():
     from opendither._bluenoise import BLUE_NOISE_64
 
     assert BLUE_NOISE_64 == (SPEC / "blue-noise-64.txt").read_text().strip()
+
+
+@pytest.mark.parametrize("algo", ["riemersma", "dot-diffusion"])
+def test_curve_and_class_algorithms_visit_every_pixel(algo):
+    white = np.full((13, 21, 3), 255, np.uint8)  # odd, non-square size; unvisited pixels would stay black
+    assert (od.dither(white, algorithm=algo).image[:, :, :3] == 255).all()
+
+
+def test_dot_class_matrix_is_permutation():
+    from opendither.core import _DOT_CLASS
+
+    assert sorted(_DOT_CLASS.ravel().tolist()) == list(range(64))

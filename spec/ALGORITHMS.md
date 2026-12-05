@@ -83,6 +83,7 @@ skipped.
 |----|-------|-------|
 | `threshold` | none | nearest palette color, no dithering |
 | `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson`, `stevenson-arce`, `fan`, `shiau-fan`, `shiau-fan-2` | error diffusion | §7 |
+| `riemersma`, `dot-diffusion` | error diffusion | §7.1, §7.2 |
 | `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal`, `blue-noise` | ordered | §8 |
 | `random` | noise | seeded hash noise |
 | `ign` | noise | interleaved gradient noise |
@@ -114,6 +115,48 @@ Rows are processed top to bottom. With `serpentine`, odd rows (`y % 2 == 1`) run
 every `dx` is negated. For each pixel: pick the nearest palette color `p` for the current values
 `v`, then for each channel `e = (v - p) * strength` and for each kernel entry inside the image
 `buf[neighbor] += e * coef`. Values are **not** clamped during propagation.
+
+### 7.1 Riemersma (`riemersma`)
+
+Pixels are visited along a Hilbert curve. Let `n` be the smallest power of two with `n ≥ w` and
+`n ≥ h`. For `d = 0 … n²-1`, compute `(x, y)` with integer arithmetic:
+
+```
+x = y = 0; t = d; s = 1
+while s < n:
+    rx = 1 & (t >> 1);  ry = 1 & (t ^ rx)
+    if ry == 0:
+        if rx == 1: x = s-1-x; y = s-1-y
+        swap(x, y)
+    x += s*rx; y += s*ry; t >>= 2; s <<= 1
+```
+
+and skip points outside the image. A queue holds the last 16 errors per channel (initially 0),
+oldest first, with weights `w_j = (j + 1) / 136` for `j = 0 … 15`. For each pixel and channel:
+`acc = 0; acc += w_j * q_j` for `j = 0 … 15`, then `v = buf + acc`. Pick the nearest color `p` for
+`v`, push `e = (v - p) * strength` as the newest entry and drop the oldest. `serpentine` is ignored.
+
+### 7.2 Dot diffusion (`dot-diffusion`)
+
+Knuth's 8×8 class matrix, `class(x, y) = CM[y mod 8][x mod 8]`:
+
+```
+34 48 40 32 29 15 23 31
+42 58 56 53 21  5  7 10
+50 62 61 45 13  1  2 18
+38 46 54 37 25 17  9 26
+28 14 22 30 35 49 41 33
+20  4  6 11 43 59 57 52
+12  0  3 19 51 63 60 44
+24 16  8 27 39 47 55 36
+```
+
+For each class `c = 0 … 63`, process its pixels in raster order. Pick the nearest color `p` for the
+current `v` and compute `e = (v - p) * strength`. The neighbours are, in this order,
+`(-1,-1,1) (0,-1,2) (1,-1,1) (-1,0,2) (1,0,2) (-1,1,1) (0,1,2) (1,1,1)` as `(dx, dy, weight)`.
+A neighbour is eligible when it is inside the image and its class is greater than `c`. `W` is the
+sum of eligible weights. If `W > 0`, each eligible neighbour gets `buf += e * (weight / W)`.
+Same-class pixels are 8 apart, so the order within a class cannot change the result.
 
 ## 8. Ordered and noise dithering
 

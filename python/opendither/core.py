@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ._bluenoise import BLUE_NOISE_64
-from ._diffuse import ENGINE, diffuse
+from ._diffuse import ENGINE, diffuse, riemersma
 from .palettes import PALETTES, find_palette
 
 __all__ = [
@@ -54,6 +54,8 @@ ALGORITHMS = [
     {"id": "fan", "name": "Fan", "group": "Error diffusion"},
     {"id": "shiau-fan", "name": "Shiau–Fan", "group": "Error diffusion"},
     {"id": "shiau-fan-2", "name": "Shiau–Fan 2", "group": "Error diffusion"},
+    {"id": "riemersma", "name": "Riemersma (Hilbert)", "group": "Error diffusion"},
+    {"id": "dot-diffusion", "name": "Dot Diffusion (Knuth)", "group": "Error diffusion"},
     {"id": "bayer-2", "name": "Bayer 2×2", "group": "Ordered"},
     {"id": "bayer-4", "name": "Bayer 4×4", "group": "Ordered"},
     {"id": "bayer-8", "name": "Bayer 8×8", "group": "Ordered"},
@@ -382,6 +384,41 @@ def _nearest(v, pal):
     return out
 
 
+_DOT_CLASS = np.array([
+    [34, 48, 40, 32, 29, 15, 23, 31], [42, 58, 56, 53, 21, 5, 7, 10], [50, 62, 61, 45, 13, 1, 2, 18],
+    [38, 46, 54, 37, 25, 17, 9, 26], [28, 14, 22, 30, 35, 49, 41, 33], [20, 4, 6, 11, 43, 59, 57, 52],
+    [12, 0, 3, 19, 51, 63, 60, 44], [24, 16, 8, 27, 39, 47, 55, 36]])
+_DOT_NEIGHBOURS = [(-1, -1, 1), (0, -1, 2), (1, -1, 1), (-1, 0, 2), (1, 0, 2), (-1, 1, 1), (0, 1, 2), (1, 1, 1)]
+
+
+def _dot_diffuse(work, pal, strength):
+    """Knuth's dot diffusion (spec §7.2). Same-class pixels are 8 apart, so each class is one
+    vectorized step and every neighbour receives at most one contribution per class."""
+    h, w, _ = work.shape
+    out = np.zeros((h, w), dtype=np.int64)
+    for cls in range(64):
+        cy, cx = (int(a[0]) for a in np.nonzero(_DOT_CLASS == cls))
+        ys, xs = np.arange(cy, h, 8), np.arange(cx, w, 8)
+        if not len(ys) or not len(xs):
+            continue
+        Y, X = np.meshgrid(ys, xs, indexing="ij")
+        v = work[Y, X]
+        idx = _nearest(v, pal)
+        out[Y, X] = idx
+        e = (v - pal[idx]) * strength
+        # a neighbour's class only depends on the offset, so only the image border varies per pixel
+        eligible = [(dx, dy, wt) for dx, dy, wt in _DOT_NEIGHBOURS if _DOT_CLASS[(cy + dy) % 8, (cx + dx) % 8] > cls]
+        inside = [(X + dx >= 0) & (X + dx < w) & (Y + dy >= 0) & (Y + dy < h) for dx, dy, _ in eligible]
+        W = np.zeros(Y.shape, dtype=np.int64)
+        for (_, _, wt), ok in zip(eligible, inside):
+            W += wt * ok
+        for (dx, dy, wt), ok in zip(eligible, inside):
+            ok = ok & (W > 0)
+            coef = wt / W[ok]
+            work[Y[ok] + dy, X[ok] + dx] += e[ok] * coef[:, None]
+    return out
+
+
 def _threshold_map(algo, h, w, seed):
     if algo in _MATRIX_DEFS:
         m = get_matrix(algo)
@@ -466,6 +503,11 @@ def dither(image, settings=None, **kw):
         idx = diffuse(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
                       np.ascontiguousarray(pv2).reshape(-1), KERNELS[algo], s["serpentine"], s["strength"])
         idx = idx.reshape(h2, w2)
+    elif algo == "riemersma":
+        idx = riemersma(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
+                        np.ascontiguousarray(pv2).reshape(-1), s["strength"]).reshape(h2, w2)
+    elif algo == "dot-diffusion":
+        idx = _dot_diffuse(np.array(work, dtype=np.float64), pv2, s["strength"])
     elif algo == "threshold":
         idx = _nearest(work, pv2)
     else:
