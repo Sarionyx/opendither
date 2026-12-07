@@ -19,7 +19,8 @@ Workers, bundlers and Node.
 | `look` | start from a ready-made look (see `OpenDither.looks`); other attributes override it | |
 | `algorithm` | see `OpenDither.algorithms` | `floyd-steinberg` |
 | `palette` | preset id (`1-bit`, `newsprint`, `vapor`…) or `#hex,#hex,…` | `1-bit` |
-| `color-mode` | `luminance` or `rgb` | `luminance` |
+| `color-mode` | `luminance`, `rgb`, or `original` (keep the image's colors: pixelate) | `luminance` |
+| `ascii` | `true` renders ASCII art (each 8×8 block becomes a character) | `false` |
 | `scale` | pixel size, 1–64 | `1` |
 | `strength` | 0–2 | `1` |
 | `serpentine` | `true` / `false` | `true` |
@@ -29,7 +30,7 @@ Workers, bundlers and Node.
 | `sharpen` | 0–100, unsharp mask before dithering | `0` |
 | `invert` | `true` / `false` | `false` |
 | `adaptive` | 2–256 to extract a palette from the image, 0 = off | `0` |
-| `settings` | a full JSON recipe | |
+| `settings` | a full JSON recipe, e.g. with layered passes in `then` | |
 | `max-size` | limit the long side before dithering (faster on big photos) | |
 | `reveal` | `hover` shows the original under the cursor | |
 
@@ -59,7 +60,7 @@ const result = OpenDither.dither(imageData, {    // anything with {data: RGBA, w
   palette: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'],
   scale: 2
 });
-// result: { data: Uint8ClampedArray, width, height, palette: ['#…'], settings, ms }
+// result: { data: Uint8ClampedArray, width, height, palette: ['#…'], text (ASCII only), settings, ms }
 
 const canvas = OpenDither.ditherToCanvas(document.querySelector('img'), { algorithm: 'atkinson' });
 ```
