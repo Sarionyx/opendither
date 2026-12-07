@@ -14,7 +14,7 @@
   var KEYS = {
     algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale',
     brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert',
-    'color-mode': 'colorMode', palette: 'palette', adaptive: 'adaptive', sharpen: 'sharpen', look: 'look'
+    'color-mode': 'colorMode', palette: 'palette', adaptive: 'adaptive', sharpen: 'sharpen', look: 'look', ascii: 'ascii'
   };
   var DATA_KEYS = { colorMode: 'colorMode' };
 

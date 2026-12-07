@@ -37,6 +37,18 @@
       <img src="sample.png" alt="Sunset, auto-dithered" data-dither="floyd-steinberg" data-palette="pocket-green" data-color-mode="rgb" data-scale="2">
       <figcaption>&lt;img data-dither="floyd-steinberg" data-palette="pocket-green" …&gt;</figcaption>
     </figure>
+    <figure>
+      <open-dither src="sample.png" look="ascii-terminal" alt="Sunset as green ASCII art"></open-dither>
+      <figcaption>look="ascii-terminal" (ASCII art)</figcaption>
+    </figure>
+    <figure>
+      <open-dither src="sample.png" color-mode="original" scale="12" alt="Sunset as a mosaic"></open-dither>
+      <figcaption>color-mode="original" scale="12" (pixelate)</figcaption>
+    </figure>
+    <figure>
+      <open-dither src="sample.png" settings='{"colorMode": "original", "scale": 10, "then": [{"algorithm": "halftone-8", "palette": "newsprint"}]}' alt="Sunset, pixelated then halftoned"></open-dither>
+      <figcaption>settings='{… "then": [{ halftone }]}' (layered recipe)</figcaption>
+    </figure>
   </div>
 
   <h2>Usage</h2>

@@ -41,7 +41,7 @@
     try {
       var src = 'var OpenDither=(' + OD.__factorySource + ')();var img=null;' +
         'onmessage=function(e){var m=e.data;if(m.type==="load"){img=m.image;return;}' +
-        'try{var r=OpenDither.dither(img,m.settings);postMessage({id:m.id,data:r.data,width:r.width,height:r.height,palette:r.palette,ms:r.ms},[r.data.buffer]);}' +
+        'try{var r=OpenDither.dither(img,m.settings);postMessage({id:m.id,data:r.data,width:r.width,height:r.height,palette:r.palette,text:r.text,ms:r.ms},[r.data.buffer]);}' +
         'catch(err){postMessage({id:m.id,error:String(err&&err.message||err)});}};';
       var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
       worker = new Worker(url);
@@ -72,7 +72,7 @@
     } else {
       setTimeout(function () {
         var msg;
-        try { var r = OD.dither(state.image, settings); msg = { id: id, data: r.data, width: r.width, height: r.height, palette: r.palette, ms: r.ms }; }
+        try { var r = OD.dither(state.image, settings); msg = { id: id, data: r.data, width: r.width, height: r.height, palette: r.palette, text: r.text, ms: r.ms }; }
         catch (err) { msg = { id: id, error: String(err.message || err) }; }
         onResult(done(msg));
       }, 0);
@@ -90,6 +90,7 @@
       state.extracted = state.settings.adaptive ? msg.palette : null;
       state.lastMs = msg.ms;
       state.lastPalette = msg.palette;
+      state.lastText = msg.text || null;
       if (state.settings.adaptive) renderSwatches();
       updateSwatchStack();
       drawNavigator();
@@ -219,7 +220,7 @@
 
     slider(s1, {
       key: 'strength', label: 'Strength', min: 0, max: 200, step: 1, mult: 100,
-      labelFn: function () { return isDiffusion() || /riemersma|dot-diffusion/.test(state.settings.algorithm) ? 'Diffusion %' : 'Spread %'; },
+      labelFn: function () { return isDiffusion() || /riemersma|dot-diffusion|knoll/.test(state.settings.algorithm) ? 'Diffusion %' : 'Spread %'; },
       enabled: function () { return state.settings.algorithm !== 'threshold'; }
     });
     checkbox(s1, { key: 'serpentine', text: 'Serpentine scan', visible: isDiffusion });
@@ -231,7 +232,7 @@
     s1.appendChild(seedRow);
     seedIn.addEventListener('change', function () { set('seed', Math.trunc(Number(seedIn.value) || 0)); });
     seedBtn.addEventListener('click', function () { set('seed', Math.floor(Math.random() * 1e6)); });
-    onSync(function () { seedIn.value = state.settings.seed; seedRow.hidden = state.settings.algorithm !== 'random'; });
+    onSync(function () { seedIn.value = state.settings.seed; seedRow.hidden = !/^(random|triangular|rgb-noise)$/.test(state.settings.algorithm); });
 
     // ---- Adjustments
     var resetAdj = h('span', { class: 'extra', text: 'Reset', title: 'Reset adjustments', style: 'cursor:pointer' });
@@ -243,7 +244,7 @@
     var s2 = section('Adjustments', resetAdj);
     slider(s2, { key: 'brightness', label: 'Brightness', min: -100, max: 100, step: 1 });
     slider(s2, { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1 });
-    slider(s2, { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1, enabled: function () { return state.settings.colorMode === 'rgb'; } });
+    slider(s2, { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1, enabled: function () { return state.settings.colorMode !== 'luminance'; } });
     slider(s2, { key: 'gamma', label: 'Gamma', min: 0.1, max: 5, step: 0.01 });
     slider(s2, { key: 'sharpen', label: 'Sharpen', min: 0, max: 100, step: 1 });
     checkbox(s2, { key: 'invert', text: 'Invert' });
@@ -252,7 +253,8 @@
     var s3 = section('Color');
     var seg = h('div', { class: 'seg' }, [
       h('button', { 'data-v': 'luminance', text: 'Luminance', title: 'Map brightness onto the palette (duotone style)' }),
-      h('button', { 'data-v': 'rgb', text: 'RGB', title: 'Match full colors against the palette' })
+      h('button', { 'data-v': 'rgb', text: 'RGB', title: 'Match full colors against the palette' }),
+      h('button', { 'data-v': 'original', text: 'Original', title: "Keep the image's own colors: pixelate, no palette" })
     ]);
     seg.addEventListener('click', function (e) { var v = e.target.getAttribute('data-v'); if (v) set('colorMode', v); });
     s3.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Mode' }), seg]));
@@ -268,7 +270,8 @@
     });
     var palRow = h('div', { class: 'field' }, [h('label', { text: 'Palette' }), palSel]);
     s3.appendChild(palRow);
-    onSync(function () { palSel.value = state.presetId || '__custom'; palRow.classList.toggle('disabled', state.settings.adaptive > 0); });
+    onSync(function () { palSel.value = state.presetId || '__custom'; palRow.classList.toggle('disabled', state.settings.adaptive > 0 || state.settings.colorMode === 'original');
+      state.swatchBox.classList.toggle('disabled', state.settings.colorMode === 'original'); });
 
     state.swatchBox = h('div', { class: 'swatches' });
     s3.appendChild(state.swatchBox);
@@ -291,13 +294,20 @@
 
     // ---- Output
     var s4 = section('Output');
-    slider(s4, { key: 'scale', label: 'Pixel Size', min: 1, max: 32, step: 1 });
+    slider(s4, { key: 'scale', label: 'Pixel Size', min: 1, max: 32, step: 1, labelFn: function () { return state.settings.ascii ? 'Cell Size' : 'Pixel Size'; } });
+    checkbox(s4, { key: 'ascii', text: 'ASCII art (export .txt for the text)' });
+    var passInfo = h('span', { class: 'hint' }), passDrop = h('button', { class: 'btn small', text: 'Remove' });
+    var passRow = h('div', { class: 'field' }, [h('label', { text: 'Passes' }), h('div', { class: 'row', style: 'justify-content:space-between' }, [passInfo, passDrop])]);
+    passDrop.title = 'Layered passes come from recipes and Looks; edit them in the Recipe tab';
+    passDrop.addEventListener('click', function () { set('then', []); });
+    s4.appendChild(passRow);
+    onSync(function () { var n = (state.settings.then || []).length; passRow.hidden = !n; passInfo.textContent = '+' + n + ' layered pass' + (n > 1 ? 'es' : ''); });
     var exScale = h('select');
     [1, 2, 3, 4, 6, 8].forEach(function (v) { exScale.appendChild(h('option', { value: v, text: v + '×' })); });
     exScale.addEventListener('change', function () { state.exportScale = Number(exScale.value); updateStatus(); });
     s4.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Export Scale' }), exScale]));
     var exFmt = h('select');
-    [['image/png', 'PNG'], ['image/webp', 'WebP (lossless)'], ['image/jpeg', 'JPEG']].forEach(function (f) { exFmt.appendChild(h('option', { value: f[0], text: f[1] })); });
+    [['image/png', 'PNG'], ['image/webp', 'WebP (lossless)'], ['image/jpeg', 'JPEG'], ['text/plain', 'ASCII text (.txt)']].forEach(function (f) { exFmt.appendChild(h('option', { value: f[0], text: f[1] })); });
     exFmt.addEventListener('change', function () { state.exportFormat = exFmt.value; });
     s4.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Format' }), exFmt]));
 
@@ -362,14 +372,20 @@
   }
 
   // ------------------------------------------------------------------ embed & recipe panes
-  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive', sharpen: 'sharpen' };
+  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive', sharpen: 'sharpen', ascii: 'ascii' };
   function updateEmbed() {
     var s = state.settings, attrs = [];
     attrs.push('src="' + (state.image ? state.name.replace(/"/g, '') : 'your-image.jpg') + '"');
+    if ((s.then || []).length) { // layered recipes don't fit in attributes: embed the whole recipe
+      attrs.push("settings='" + JSON.stringify(recipe()).replace(/'/g, '&#39;') + "'");
+      $('#embedCode').value = '<script src="opendither.js"></script>\n<script src="opendither-element.js"></script>\n\n' +
+        '<open-dither\n  ' + attrs.join('\n  ') + '\n  alt="">\n</open-dither>';
+      return;
+    }
     Object.keys(ATTRS).forEach(function (k) {
       if (k === 'algorithm' || s[k] !== OD.defaults[k]) attrs.push(ATTRS[k] + '="' + s[k] + '"');
     });
-    if (!s.adaptive) attrs.push('palette="' + (state.presetId || state.colors.join(',')) + '"');
+    if (!s.adaptive && s.colorMode !== 'original') attrs.push('palette="' + (state.presetId || state.colors.join(',')) + '"');
     $('#embedCode').value =
       '<script src="opendither.js"></script>\n<script src="opendither-element.js"></script>\n\n' +
       '<open-dither\n  ' + attrs.join('\n  ') + '\n  alt="">\n</open-dither>';
@@ -651,12 +667,16 @@
     var s = state.settings;
     $('#stZoom').textContent = state.image ? +(state.view.zoom * 100).toFixed(1) + '%' : '—';
     $('#stSize').textContent = state.image ? state.image.width + ' × ' + state.image.height + ' px' + (state.exportScale > 1 ? '  →  export ' + state.image.width * state.exportScale + ' × ' + state.image.height * state.exportScale : '') : 'No document';
-    $('#stAlgo').textContent = algoName(s.algorithm) + (s.scale > 1 ? ' · ' + s.scale + 'px' : '') + ' · ' + (s.colorMode === 'rgb' ? 'RGB' : 'Luminance');
-    var nColors = s.adaptive || state.colors.length;
-    $('#stPalette').textContent = nColors + ' colors' + (s.adaptive ? ' (adaptive)' : '');
+    var mode = { rgb: 'RGB', original: 'Original colors', luminance: 'Luminance' }[s.colorMode];
+    $('#stAlgo').textContent = algoName(s.algorithm) + (s.scale > 1 ? ' · ' + s.scale + 'px' : '') + ' · ' + mode +
+      (s.ascii ? ' · ASCII' : '') + ((s.then || []).length ? ' · +' + s.then.length + ' pass' : '');
+    // the last pass decides the output colors (layered recipes)
+    var shown = state.lastPalette && state.result ? state.lastPalette.length : (s.adaptive || state.colors.length);
+    var nColors = shown;
+    $('#stPalette').textContent = shown ? shown + ' colors' + (s.adaptive ? ' (adaptive)' : '') : 'original colors';
     $('#stTime').textContent = state.result && state.lastMs !== undefined ? Math.round(state.lastMs) + ' ms' : '';
     $('#stEngine').textContent = engine;
-    var label = state.name + ' @ ' + +(state.view.zoom * 100).toFixed(1) + '% (' + algoName(s.algorithm) + ', ' + nColors + ' colors)';
+    var label = state.name + ' @ ' + +(state.view.zoom * 100).toFixed(1) + '% (' + algoName(s.algorithm) + ', ' + (nColors ? nColors + ' colors' : 'original colors') + ')';
     el.tabLabel.textContent = label;
     el.title.textContent = state.image ? label + ' — OpenDither' : 'OpenDither';
     document.title = state.image ? state.name + ' — OpenDither' : 'OpenDither';
@@ -681,6 +701,10 @@
   }
   function doExport() {
     if (!state.result) return toast('Open an image first');
+    if (state.exportFormat === 'text/plain') {
+      if (!state.lastText) return toast('Turn on ASCII art to export text');
+      return download(new Blob([state.lastText + '\n'], { type: 'text/plain' }), baseName() + '-ascii.txt');
+    }
     var ext = { 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' }[state.exportFormat];
     exportCanvas().toBlob(function (b) {
       if (!b) return toast('Export failed');
