@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, asset: OpenDither-Windows.exe }
+          - { os: windows-latest, asset: OpenDither-Windows-Python.exe }
           - { os: macos-latest, asset: OpenDither-macOS.zip }
           - { os: ubuntu-latest, asset: OpenDither-Linux.tar.gz }
     runs-on: ${{ matrix.os }}
@@ -67,8 +67,34 @@ jobs:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
 
+  rust-windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Self-test and package
+        run: |
+          ./target/release/opendither-cli.exe ../js/examples/sample.png -o selftest.png --look newspaper
+          ./target/release/opendither-cli.exe ../js/examples/sample.png -o selftest.txt --look ascii-terminal
+          test -s selftest.png && test -s selftest.txt
+          cp target/release/OpenDither.exe ../OpenDither-Windows.exe
+          cp target/release/opendither-cli.exe ../opendither-cli-Windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows
+          path: |
+            OpenDither-Windows.exe
+            opendither-cli-Windows.exe
+
   publish:
-    needs: [wheel, apps]
+    needs: [wheel, apps, rust-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write  # the only job allowed to write: it creates the release

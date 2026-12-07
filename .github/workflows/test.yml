@@ -34,3 +34,12 @@ jobs:
         run: pytest python/tests -q
         env:
           OPENDITHER_NO_NUMBA: "1"
+
+  rust:
+    runs-on: windows-latest  # the Rust app targets Windows first
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      # engine vectors, CLI, and the headless UI test (clicks, renders, accessibility)
+      - run: cargo test --release
+        working-directory: rust
