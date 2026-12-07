@@ -89,9 +89,51 @@
     },
     {
       "settings": {
+        "algorithm": "wide-fan"
+      },
+      "sha256": "38c5898594a2da4901aa40418127c742dca1f09ccf88c49edf7d26e7c447ee92"
+    },
+    {
+      "settings": {
+        "algorithm": "cross-diffusion"
+      },
+      "sha256": "ece25174736e4b710ca3aa792f27dde3767a2e3996d2eda628e8db507f015183"
+    },
+    {
+      "settings": {
+        "algorithm": "floyd-noise"
+      },
+      "sha256": "88c983fca97f14b06beb94377ada2635762c3228451f2d946ecaf972b80af44c"
+    },
+    {
+      "settings": {
+        "algorithm": "floyd-blue"
+      },
+      "sha256": "f5373862074fedd28c5900f1e7781a61246803a8369ef579544c53b5b922bd2c"
+    },
+    {
+      "settings": {
+        "algorithm": "edge-floyd"
+      },
+      "sha256": "379000c796851a39dac12fe617752c9706864aa7131d4de4acdfba3df325419a"
+    },
+    {
+      "settings": {
         "algorithm": "riemersma"
       },
       "sha256": "4abd366d8243bf273ed34abcf8f0f5c44871a8f1d685871e20486faaca7c2838"
+    },
+    {
+      "settings": {
+        "algorithm": "z-order"
+      },
+      "sha256": "4e612d37f50c900aa0614ea159e21cbc946c966e3f861aa6d8ef9ab7284c6a14"
+    },
+    {
+      "settings": {
+        "algorithm": "spiral-scan"
+      },
+      "sha256": "3663da33cc92803e781ed7a3768ba23fa9ba96d3706e61ead2c58123ecf1a238"
     },
     {
       "settings": {
@@ -113,9 +155,39 @@
     },
     {
       "settings": {
+        "algorithm": "vertical"
+      },
+      "sha256": "c1ff9874d9762a33ce3fc7c6a2165c90aba5590ab2b0a59a4b6fbf35b52837ce"
+    },
+    {
+      "settings": {
+        "algorithm": "diagonal-1d"
+      },
+      "sha256": "aaaab98a09c8366ed29af69fc455d8c923a3647e4c43ee69e0611875fb8e9629"
+    },
+    {
+      "settings": {
         "algorithm": "knoll-8"
       },
       "sha256": "87367525d6181d07be5c9ee454aadac1e2c9f0dd1a0c04848c560cb7a111160d"
+    },
+    {
+      "settings": {
+        "algorithm": "knoll-4"
+      },
+      "sha256": "87367525d6181d07be5c9ee454aadac1e2c9f0dd1a0c04848c560cb7a111160d"
+    },
+    {
+      "settings": {
+        "algorithm": "engrave"
+      },
+      "sha256": "e641074b04348616a6ddfe74d9f0ee658dd7870d924a092e37cfd73425de0a0f"
+    },
+    {
+      "settings": {
+        "algorithm": "isolines"
+      },
+      "sha256": "d935682de7f4599c39468a4366092858dd4efd24ea0da1b5c17116a059ab3334"
     },
     {
       "settings": {
@@ -143,9 +215,27 @@
     },
     {
       "settings": {
+        "algorithm": "bayer-32"
+      },
+      "sha256": "a7d4c172565711c93948d26b79fdd4c40a5cf25d5e670e5c1e8408befe209282"
+    },
+    {
+      "settings": {
+        "algorithm": "ordered-3"
+      },
+      "sha256": "bda07f2f6a033415b5d0e17adce388d2af8b021c02a7355a11154851a17423dd"
+    },
+    {
+      "settings": {
         "algorithm": "cluster-4"
       },
       "sha256": "a1a243ea78d34f68a378de9f8432886ec3ee07a0329712bc0ffd0b06459afbeb"
+    },
+    {
+      "settings": {
+        "algorithm": "cluster-8"
+      },
+      "sha256": "078c8962d2c4f4f618d9be93edaf508299ee6ac43e851b167f63cb8692c81a08"
     },
     {
       "settings": {
@@ -167,9 +257,27 @@
     },
     {
       "settings": {
+        "algorithm": "lines-h-8"
+      },
+      "sha256": "490f0216553c1da5fc7cff9ec5006008c17e0f1a959f13d397ff5b7f2f593aca"
+    },
+    {
+      "settings": {
+        "algorithm": "lines-v-8"
+      },
+      "sha256": "e73ce1f342e086bc940eaeaa64181aba8a0cc5393ae0c6f62b7553545a0b68be"
+    },
+    {
+      "settings": {
         "algorithm": "diagonal"
       },
       "sha256": "2add4b904cf60620eeb46a59e01a5a85b08c87074f091f53f677e746e5d06619"
+    },
+    {
+      "settings": {
+        "algorithm": "anti-diagonal"
+      },
+      "sha256": "20cfa17fb57579070429d4970cb6e7b968d366a575864d1b0a94432c46e7af7b"
     },
     {
       "settings": {
@@ -182,6 +290,12 @@
         "algorithm": "halftone-16"
       },
       "sha256": "0d457819bf2d08e547a6a02912596e6f471b6af480f3fb05247165f01b262aa4"
+    },
+    {
+      "settings": {
+        "algorithm": "rgb-halftone"
+      },
+      "sha256": "2689a5e8dfe26fb3b8af649e4eae50a36a472660e46760f9544af5c7d507734f"
     },
     {
       "settings": {
@@ -233,9 +347,57 @@
     },
     {
       "settings": {
+        "algorithm": "dots-offset-8"
+      },
+      "sha256": "cf96efb5d544885ee679da29d97ef0178cccee78298f8f1a9418e8360e6769c2"
+    },
+    {
+      "settings": {
+        "algorithm": "donut-8"
+      },
+      "sha256": "b6b2a951bd7d57dd67b0c6c50d532ada04404209fb20f30c7b8a029a04db6359"
+    },
+    {
+      "settings": {
+        "algorithm": "star-8"
+      },
+      "sha256": "d9c658ebb076ec6addae874cb5f1402f70288ae105519e8b2bbeb66e64c8d245"
+    },
+    {
+      "settings": {
+        "algorithm": "triangle-8"
+      },
+      "sha256": "6d81250e7b78fee6b621ee831ddab90d532aaf1c273732b61d83958ff55431e7"
+    },
+    {
+      "settings": {
+        "algorithm": "weave-8"
+      },
+      "sha256": "ae77d11b71aa8c4e471e399a5e50897793f8d7776519f35890c3aab19bcf5385"
+    },
+    {
+      "settings": {
+        "algorithm": "waves-16"
+      },
+      "sha256": "ca9e7d07537c0a3bc935724346f2c2255fa82299221021a09485d2d3fbd56b84"
+    },
+    {
+      "settings": {
         "algorithm": "rings"
       },
       "sha256": "4fc74936fc878033dfd0b35299f0b9632de6dd1b550f85a8464a5e7da5090560"
+    },
+    {
+      "settings": {
+        "algorithm": "sunburst"
+      },
+      "sha256": "2847cb878c67f5a0d2e097b0ca731c1e45f027a8980d3d382af47b3d5d2849bc"
+    },
+    {
+      "settings": {
+        "algorithm": "vortex"
+      },
+      "sha256": "e842eda3b30c7cad57846a5de554f1ffa2c03a958f90d588b53574fe6ef1dd45"
     },
     {
       "settings": {
@@ -260,6 +422,60 @@
         "algorithm": "rgb-noise"
       },
       "sha256": "6eae53da86fe4c337f993159be47d591bdc739e3c426c718bde4b285ce6867b8"
+    },
+    {
+      "settings": {
+        "algorithm": "value-noise"
+      },
+      "sha256": "a520edb8104df0cbbe1b1e8d8fa896cc3ac22158eb2a405200b8520d05362458"
+    },
+    {
+      "settings": {
+        "algorithm": "clouds"
+      },
+      "sha256": "85dad938182c3e8f5359031799c56a6bc1bcf2642ada52ffacb9924d861c5c94"
+    },
+    {
+      "settings": {
+        "algorithm": "block-noise"
+      },
+      "sha256": "11d3a104e95509ae9aa5178f855c36fb6ce183faddff7ac592f901fd366f06cc"
+    },
+    {
+      "settings": {
+        "algorithm": "line-noise"
+      },
+      "sha256": "f66237988fc3601859149dad406c44c7e39fdf34f0f16002a42161dd6e07ae06"
+    },
+    {
+      "settings": {
+        "algorithm": "column-noise"
+      },
+      "sha256": "398e3ea69c30b387660ce9f47b0e091ec285f07c5534c58b92e205370b1143c0"
+    },
+    {
+      "settings": {
+        "algorithm": "r2"
+      },
+      "sha256": "232c25979bca736a27633f3ac74de7d02aba1c0038607ff1fbb9038d6629d492"
+    },
+    {
+      "settings": {
+        "algorithm": "pixel-sort-h"
+      },
+      "sha256": "b3490fea7da8dbc753206821e07bbfb244a283f364cb55b5644959926856b6b0"
+    },
+    {
+      "settings": {
+        "algorithm": "pixel-sort-v"
+      },
+      "sha256": "56127dd2b31211f8449a36824db5942f53dd81fb792b9a9690bed4ae1a63299f"
+    },
+    {
+      "settings": {
+        "algorithm": "row-shift"
+      },
+      "sha256": "10329b2aaaa951a36ce42936a5cf024d076cd802d4e7317910d1e41fb7d703a5"
     },
     {
       "settings": {
@@ -551,6 +767,258 @@
         ]
       },
       "sha256": "6f1b24a708b3f8a3c990d49f65296f7e47b0dc2b86f249813001b725d237d41f"
+    },
+    {
+      "settings": {
+        "algorithm": "rgb-halftone",
+        "colorMode": "rgb",
+        "palette": "rgb-8"
+      },
+      "sha256": "dfcfe4e4bf2ad4aea84c83a1c122749c7050bec9b78a1228fdb6454b45e7002f"
+    },
+    {
+      "settings": {
+        "algorithm": "floyd-noise",
+        "colorMode": "rgb",
+        "palette": "ega-16",
+        "seed": 9,
+        "serpentine": false
+      },
+      "sha256": "76e5df6b181375da13c58f2aec09206ef4425af6b3931a05617c2f671a4b71cb"
+    },
+    {
+      "settings": {
+        "algorithm": "floyd-blue",
+        "palette": "gray-4",
+        "strength": 0.7
+      },
+      "sha256": "c4c024e7a370f25a30f5798f967cf74268ee0c2a090d1c37df9fce468ffc9c0b"
+    },
+    {
+      "settings": {
+        "algorithm": "edge-floyd",
+        "colorMode": "rgb",
+        "adaptive": 6
+      },
+      "sha256": "235dece023992be59f2014cc63590d9460dd7fd794edbe3415d9e1e08f8923cb"
+    },
+    {
+      "settings": {
+        "algorithm": "pixel-sort-v",
+        "colorMode": "rgb",
+        "adaptive": 8,
+        "brightness": 20
+      },
+      "sha256": "7b85fc35ec621e8a804046ad20cfca27f2a0339197c19eed45379004dee8b7bd"
+    },
+    {
+      "settings": {
+        "algorithm": "row-shift",
+        "colorMode": "rgb",
+        "palette": "vapor",
+        "seed": 11
+      },
+      "sha256": "d2841560f018a642a5d9974638a0a8067dbb235bbf11a53723ea818b68d8b36f"
+    },
+    {
+      "settings": {
+        "algorithm": "clouds",
+        "colorMode": "rgb",
+        "palette": "sunset",
+        "seed": 4
+      },
+      "sha256": "48e58078bba59c9f19f5714393d81c351d4c7c5067f395c3cdea45141a5ba4b0"
+    },
+    {
+      "settings": {
+        "algorithm": "vortex",
+        "palette": "cyanotype",
+        "scale": 2
+      },
+      "sha256": "09d07fd07c1d0d8ce806a5eaac57544fc24153b1036cf4d83444169a91087cad"
+    },
+    {
+      "settings": {
+        "algorithm": "z-order",
+        "colorMode": "rgb",
+        "palette": "cga",
+        "strength": 0.9
+      },
+      "sha256": "bc7196dc9e600fd6529f4693ee0544b76bbe041d45acc1435fc8f3d52d9f0f3e"
+    },
+    {
+      "settings": {
+        "algorithm": "engrave",
+        "colorMode": "rgb",
+        "palette": "riso",
+        "contrast": 30
+      },
+      "sha256": "bef1d0843960af05fac6a897a599f2bf46265f3e223cd9daa0894802f0c690f6"
+    },
+    {
+      "settings": {
+        "algorithm": "knoll-4",
+        "colorMode": "rgb",
+        "adaptive": 5
+      },
+      "sha256": "77f076a314fbdf615d62a49d014840be1ca6dd6097b71885b80b296696e3f713"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "chars": " .oO0@#"
+      },
+      "sha256": "859c1fef26353ca96043e4591da944e79e108d1595fd2c3b1e8ebe5d8f108fb5",
+      "text_sha256": "06b0c576349ce1aac3cc189a746939b76e80f78f7d6728a2e8bfc2474b5bb3ca"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "chars": " /H4SX_IM8#0",
+        "colorMode": "original",
+        "algorithm": "bayer-4"
+      },
+      "sha256": "b5671766603544a7d21c6f1148c359c143f61e56aae3292f567bc9b62eddabfb",
+      "text_sha256": "f38203e9d1b93b199538a1417deac026ae556fc8e807a0075d96d865204673fa"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "chars": "abé\u0001",
+        "palette": "amber"
+      },
+      "sha256": "42be220fdca25700a80fa8a61f025627de01fa99f989df76f8d1bd68a84396ba",
+      "text_sha256": "aadce0411d8d9023478999b8b3e68b343be6ea0be0e060e7a30326a694635147"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "lowpoly": 6
+      },
+      "sha256": "acc8e82175640459376a600517eae84a7b20cf421d62b1ee7f55953e29b51080"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "lowpoly": 9,
+        "seed": 3,
+        "scale": 2
+      },
+      "sha256": "751fb2bf0dc9703c1ae2f20f552ed9ae6254fbf933602182fb01bfe6681e6bf7"
+    },
+    {
+      "settings": {
+        "lowpoly": 5,
+        "colorMode": "rgb",
+        "palette": "vapor",
+        "algorithm": "bayer-4"
+      },
+      "sha256": "cbda62702fa8382f26707971d15bd77141ad92b82038a6cd206cc41bb2ede02f"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "brightness": -100,
+        "layers": [
+          {
+            "select": "luminance",
+            "min": 150,
+            "max": 255,
+            "recipe": {
+              "ascii": true,
+              "chars": " #0/H4SX",
+              "colorMode": "original"
+            }
+          },
+          {
+            "select": "luminance",
+            "min": 200,
+            "max": 40,
+            "recipe": {
+              "algorithm": "bayer-4",
+              "palette": "phosphor",
+              "scale": 2
+            }
+          }
+        ]
+      },
+      "sha256": "56999fb1ec8b968309997047a43e211418041afd6b945cfb23ebf1e770522ce5"
+    },
+    {
+      "settings": {
+        "algorithm": "atkinson",
+        "layers": [
+          {
+            "select": "edge",
+            "min": 12,
+            "recipe": {
+              "colorMode": "original",
+              "scale": 3
+            }
+          }
+        ]
+      },
+      "sha256": "3b65e778f88f00c0a723e145f887329d5edeb0ca86d09fea5ef6e3be2f7653f0"
+    },
+    {
+      "settings": {
+        "algorithm": "threshold",
+        "layers": [
+          {
+            "select": "hue",
+            "min": 300,
+            "max": 90,
+            "recipe": {
+              "algorithm": "halftone-8",
+              "colorMode": "rgb",
+              "palette": "rgb-8"
+            }
+          }
+        ]
+      },
+      "sha256": "b5b2ed21c2d6947988f2209d57dfa9626eb018e69515448197001015b7c50188"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "scale": 4,
+        "layers": [
+          {
+            "select": "group",
+            "groups": 3,
+            "group": 0,
+            "recipe": {
+              "algorithm": "sunburst",
+              "palette": "sunset"
+            }
+          },
+          {
+            "select": "group",
+            "groups": 3,
+            "group": 2,
+            "recipe": {
+              "ascii": true,
+              "palette": "amber"
+            }
+          },
+          {
+            "select": "group",
+            "groups": 5,
+            "group": 4,
+            "recipe": {
+              "look": "newspaper"
+            }
+          }
+        ],
+        "then": [
+          {
+            "algorithm": "bayer-2",
+            "colorMode": "rgb",
+            "palette": "ega-16"
+          }
+        ]
+      },
+      "sha256": "9b0507dbe6dc61bcee4d918db7ed6bca7080c1ef500310a9339b698102b49668"
     }
   ]
 }

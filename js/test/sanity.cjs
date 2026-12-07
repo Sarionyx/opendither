@@ -15,14 +15,16 @@ function test(name, fn) { fn(); n++; console.log('ok  ', name); }
 
 test('every algorithm outputs only palette colors and keeps mid-gray near 50%', () => {
   for (const a of OD.algorithms) {
-    const r = OD.dither(flat(64, 64, 128), { algorithm: a.id });
+    const r = OD.dither(flat(256, 256, 128), { algorithm: a.id });
     for (let i = 0; i < r.data.length; i += 4) assert.ok(r.data[i] === 0 || r.data[i] === 255, a.id);
-    if (a.id !== 'threshold') assert.ok(Math.abs(mean(r) - 128) < 20, `${a.id} mean ${mean(r)}`);
+    // threshold and isolines are not tone-preserving by design
+    if (a.id !== 'threshold' && a.id !== 'isolines') assert.ok(Math.abs(mean(r) - 128) < 20, `${a.id} mean ${mean(r)}`);
   }
 });
 
 test('matrices are permutations of (k+0.5)/n²', () => {
-  for (const id of ['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16', 'cluster-4', 'halftone-8', 'lines-h', 'lines-v', 'diagonal', 'blue-noise', 'halftone-16', 'diamond-8', 'square-8', 'cross-8', 'grid-8', 'crosshatch-8', 'zigzag-8', 'spiral-8', 'bricks-8']) {
+  for (const id of ['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16', 'cluster-4', 'halftone-8', 'lines-h', 'lines-v', 'diagonal', 'blue-noise', 'halftone-16', 'diamond-8', 'square-8', 'cross-8', 'grid-8', 'crosshatch-8', 'zigzag-8', 'spiral-8', 'bricks-8',
+    'bayer-32', 'ordered-3', 'cluster-8', 'lines-h-8', 'lines-v-8', 'anti-diagonal', 'dots-offset-8', 'donut-8', 'star-8', 'triangle-8', 'weave-8', 'waves-16']) {
     const m = OD.getMatrix(id), seen = new Set();
     for (const t of m.t) seen.add(Math.round(t * m.n * m.n - 0.5));
     assert.strictEqual(seen.size, m.n * m.n, id);
@@ -79,11 +81,30 @@ test('hostile recipes are bounded or ignored', () => {
 test('ascii font matches spec, original mode keeps colors, then is bounded', () => {
   const spec = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'spec', 'ascii-font.json'), 'utf8'));
   assert.strictEqual(OD.asciiChars, spec.chars); assert.deepStrictEqual(OD.asciiGlyphs, spec.glyphs);
+  assert.strictEqual(OD.asciiRamp, spec.ramp); assert.strictEqual(spec.glyphs.length, 95);
   const r = OD.dither(flat(16, 16, 77), { colorMode: 'original', scale: 4 });
   assert.deepStrictEqual(r.palette, []); assert.strictEqual(r.data[0], 77);
   const a = OD.dither(flat(32, 16, 200), { ascii: true });
   assert.strictEqual(a.text.split('\n').length, 2);
   assert.strictEqual(OD.normalizeSettings({ then: new Array(20).fill({ ascii: true, then: [{}] }) }).then.length, 8);
+});
+
+test('chars, lowpoly and layers are normalized and bounded', () => {
+  assert.strictEqual(OD.normalizeSettings({ chars: 'aé' }).chars, ' .:-=+*#%@');
+  assert.strictEqual(OD.normalizeSettings({ chars: 'x'.repeat(100) }).chars.length, 64);
+  assert.strictEqual(OD.normalizeSettings({ lowpoly: 1 }).lowpoly, 0);
+  assert.strictEqual(OD.normalizeSettings({ lowpoly: 999 }).lowpoly, 64);
+  const s = OD.normalizeSettings({ layers: new Array(20).fill({ select: 'nope', group: 99, recipe: { layers: [{}], then: [{}] } }) });
+  assert.strictEqual(s.layers.length, 8);
+  assert.strictEqual(s.layers[0].select, 'luminance'); assert.strictEqual(s.layers[0].group, 3);
+  assert.deepStrictEqual(s.layers[0].recipe.layers, []); assert.deepStrictEqual(s.layers[0].recipe.then, []);
+  assert.strictEqual(OD.normalizeSettings({ layers: [{ select: 'hue' }] }).layers[0].max, 360);
+});
+
+test('detectGroups finds the colors of a two-color image', () => {
+  const img = flat(8, 8, 0);
+  for (let i = 0; i < 32; i++) img.data[i * 4] = 255;
+  assert.deepStrictEqual(OD.detectGroups(img, 2).sort(), ['#000000', '#ff0000']);
 });
 
 console.log(`${n} sanity tests passed`);

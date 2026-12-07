@@ -56,7 +56,35 @@ CASES.push(
   { ascii: true, colorMode: 'original', algorithm: 'threshold' },
   { ascii: true, scale: 2, colorMode: 'rgb', adaptive: 4, algorithm: 'knoll-8' },
   { colorMode: 'original', scale: 4, then: [{ algorithm: 'halftone-8', palette: 'newsprint' }] },
-  { look: 'newspaper', then: [{ ascii: true, colorMode: 'original' }, { colorMode: 'rgb', palette: 'vapor', algorithm: 'bayer-4' }] }
+  { look: 'newspaper', then: [{ ascii: true, colorMode: 'original' }, { colorMode: 'rgb', palette: 'vapor', algorithm: 'bayer-4' }] },
+  // v0.3.0
+  { algorithm: 'rgb-halftone', colorMode: 'rgb', palette: 'rgb-8' },
+  { algorithm: 'floyd-noise', colorMode: 'rgb', palette: 'ega-16', seed: 9, serpentine: false },
+  { algorithm: 'floyd-blue', palette: 'gray-4', strength: 0.7 },
+  { algorithm: 'edge-floyd', colorMode: 'rgb', adaptive: 6 },
+  { algorithm: 'pixel-sort-v', colorMode: 'rgb', adaptive: 8, brightness: 20 },
+  { algorithm: 'row-shift', colorMode: 'rgb', palette: 'vapor', seed: 11 },
+  { algorithm: 'clouds', colorMode: 'rgb', palette: 'sunset', seed: 4 },
+  { algorithm: 'vortex', palette: 'cyanotype', scale: 2 },
+  { algorithm: 'z-order', colorMode: 'rgb', palette: 'cga', strength: 0.9 },
+  { algorithm: 'engrave', colorMode: 'rgb', palette: 'riso', contrast: 30 },
+  { algorithm: 'knoll-4', colorMode: 'rgb', adaptive: 5 },
+  { ascii: true, chars: ' .oO0@#' },
+  { ascii: true, chars: ' /H4SX_IM8#0', colorMode: 'original', algorithm: 'bayer-4' },
+  { ascii: true, chars: 'abé', palette: 'amber' },
+  { colorMode: 'original', lowpoly: 6 },
+  { colorMode: 'original', lowpoly: 9, seed: 3, scale: 2 },
+  { lowpoly: 5, colorMode: 'rgb', palette: 'vapor', algorithm: 'bayer-4' },
+  { colorMode: 'original', brightness: -100, layers: [
+    { select: 'luminance', min: 150, max: 255, recipe: { ascii: true, chars: ' #0/H4SX', colorMode: 'original' } },
+    { select: 'luminance', min: 200, max: 40, recipe: { algorithm: 'bayer-4', palette: 'phosphor', scale: 2 } }] },
+  { algorithm: 'atkinson', layers: [{ select: 'edge', min: 12, recipe: { colorMode: 'original', scale: 3 } }] },
+  { algorithm: 'threshold', layers: [{ select: 'hue', min: 300, max: 90, recipe: { algorithm: 'halftone-8', colorMode: 'rgb', palette: 'rgb-8' } }] },
+  { colorMode: 'original', scale: 4, layers: [
+    { select: 'group', groups: 3, group: 0, recipe: { algorithm: 'sunburst', palette: 'sunset' } },
+    { select: 'group', groups: 3, group: 2, recipe: { ascii: true, palette: 'amber' } },
+    { select: 'group', groups: 5, group: 4, recipe: { look: 'newspaper' } }],
+    then: [{ algorithm: 'bayer-2', colorMode: 'rgb', palette: 'ega-16' }] }
 );
 
 function sha(res) {
