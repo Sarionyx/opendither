@@ -1,6 +1,7 @@
 //! Command line interface, with the same flags as the Python CLI.
 use crate::engine::{self, DitherResult};
 use crate::io;
+use crate::media::{self, Anim, Driver};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -23,12 +24,24 @@ Dither images from the command line. Settings mirror the OpenDither recipe forma
       --brightness X    --contrast X    --saturation X    --gamma X    --sharpen X
       --invert          invert the image
       --ascii           ASCII art; write a .txt output to get the text
+      --chars S         ASCII characters from dark to light, e.g. ' .oO@'
+      --lowpoly N       flat triangles of this size before dithering (experimental)
       --adaptive N      build an N-color palette from the image
       --export-scale N  upscale the output N times (nearest neighbour)
       --format EXT      output format when writing to a folder (default png, gif for animations)
       --save-recipe F   write the effective recipe to this JSON file
       --list            list algorithms, looks and palettes
       --version         show the version
+
+Video (needs ffmpeg on PATH): .mp4 .mov .m4v .webm .mkv .avi inputs become .mp4 (or --format webm/gif),
+keeping their sound.
+      --max-size N      limit the long side of video frames
+      --react D         animate a setting: media = the video's sound, pulse = a beat
+      --react-target T  setting moved by --react: scale, strength, brightness, contrast, gamma, lowpoly,
+                        seed or invert (default scale)
+      --amount X        how far --react moves it, 0-1 (default 0.6)
+      --bpm X           tempo of --react pulse (default 120)
+      --boil            new seed every frame (noise and glitch styles shimmer)
 
 Animated GIFs keep every frame when the output is .gif.";
 
@@ -48,6 +61,7 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     let mut inputs: Vec<String> = Vec::new();
     let (mut output, mut recipe_file, mut format, mut save_recipe) = (None, None, None, None);
     let mut export_scale = 1usize;
+    let (mut anim, mut max_size) = (Anim::default(), 0usize);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
@@ -77,6 +91,24 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
             "--no-serpentine" => { recipe.insert("serpentine".into(), json!(false)); }
             "--invert" => { recipe.insert("invert".into(), json!(true)); }
             "--ascii" => { recipe.insert("ascii".into(), json!(true)); }
+            "--chars" => { let v = value(&a)?; recipe.insert("chars".into(), json!(v)); }
+            "--lowpoly" => { let v = value(&a)?; number("lowpoly", v)? }
+            "--max-size" => max_size = value(&a)?.parse().map_err(|_| "--max-size needs an integer")?,
+            "--react" => anim.driver = match value(&a)?.as_str() {
+                "media" => Driver::Media,
+                "pulse" => Driver::Pulse,
+                d => return Err(format!("--react: unknown driver {d} (media or pulse)")),
+            },
+            "--react-target" => {
+                let t = value(&a)?;
+                if !media::TARGETS.iter().any(|(id, _)| *id == t) {
+                    return Err(format!("--react-target: unknown setting {t}"));
+                }
+                anim.target = t;
+            }
+            "--amount" => anim.amount = value(&a)?.parse().map_err(|_| "--amount needs a number")?,
+            "--bpm" => anim.bpm = value(&a)?.parse().map_err(|_| "--bpm needs a number")?,
+            "--boil" => anim.boil = true,
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s} (see --help)")),
             _ => inputs.push(a),
         }
@@ -110,6 +142,36 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     }
     let mut failed = 0;
     for f in &files {
+        if media::is_video(f) {
+            let ext = format.clone().unwrap_or_else(|| "mp4".into());
+            let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
+            let dst = match (&out_dir, &output) {
+                (None, Some(o)) => PathBuf::from(o),
+                (None, None) => f.with_file_name(format!("{stem}-dithered.{}", ext.trim_start_matches('.'))),
+                (Some(d), _) => d.join(format!("{stem}-dithered.{}", ext.trim_start_matches('.'))),
+            };
+            let tty = std::io::IsTerminal::is_terminal(&std::io::stderr());
+            let mut last = usize::MAX;
+            let done = media::render_video(f, &dst, &recipe, &anim, max_size, export_scale, |n, total| {
+                let pct = n * 100 / total;
+                if tty && pct != last {
+                    last = pct;
+                    eprint!("\r  {}: {pct}%", f.display());
+                }
+                true
+            });
+            if tty {
+                eprintln!();
+            }
+            match done {
+                Ok(n) => println!("{} -> {}  ({n} frames)", f.display(), dst.display()),
+                Err(e) => {
+                    failed += 1;
+                    eprintln!("opendither: skipped {}: {e}", f.display());
+                }
+            }
+            continue;
+        }
         let animated = is_animated_gif(f);
         let ext = format.clone().unwrap_or_else(|| if animated { "gif".into() } else { "png".into() });
         let ext = ext.trim_start_matches('.');
@@ -169,7 +231,7 @@ fn collect(inputs: &[String]) -> Result<Vec<PathBuf>, String> {
         if p.is_dir() {
             let mut found: Vec<PathBuf> = std::fs::read_dir(&p).map_err(|e| e.to_string())?
                 .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|f| f.extension().and_then(|e| e.to_str()).map_or(false, |e| IMAGE_EXT.contains(&e.to_ascii_lowercase().as_str())))
+                .filter(|f| media::is_video(f) || f.extension().and_then(|e| e.to_str()).map_or(false, |e| IMAGE_EXT.contains(&e.to_ascii_lowercase().as_str())))
                 .collect();
             found.sort();
             files.extend(found);

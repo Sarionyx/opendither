@@ -1,11 +1,15 @@
 //! OpenDither desktop app (egui). Same layout and features as the Python app: menus, options bar,
 //! tools, a Properties/Recipe panel, Navigator, split compare, zoom and pan, background rendering.
-use crate::engine::{self, ColorMode, DitherResult, Image, Settings};
+use crate::engine::{self, ColorMode, DitherResult, Image, Layer, Select, Settings};
 use crate::io;
+use crate::media::{self, Anim, Driver, Live};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions, Vec2};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
+use std::time::Instant;
 
 const FRAME: Color32 = Color32::from_rgb(0x1f, 0x1f, 0x1f);
 const BAR: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2b);
@@ -31,6 +35,33 @@ enum Tab {
 }
 
 type RenderMsg = (u64, Result<DitherResult, String>);
+
+const SEEDED: [&str; 10] = ["random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "clouds", "block-noise",
+                            "line-noise", "column-noise", "row-shift"];
+const FS_VARIANTS: [&str; 6] = ["floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift"];
+const QUEUED: [&str; 6] = ["riemersma", "z-order", "spiral-scan", "dot-diffusion", "knoll-8", "knoll-4"];
+/// one distinct style per detected layer
+const DETECT_STYLES: [&str; 16] = ["bayer-8", "halftone-8", "lines-h", "floyd-steinberg", "crosshatch-8", "blue-noise",
+    "dots-offset-8", "atkinson", "diagonal", "cluster-8", "waves-16", "stucki", "weave-8", "lines-v", "bricks-8", "r2"];
+const RECORD_FPS: f64 = 30.0;
+
+/// Records what the canvas shows at a constant frame rate.
+struct Recorder {
+    enc: media::Encoder,
+    t0: Instant,
+    n: usize,
+    last: Image,
+    path: PathBuf,
+}
+
+/// A video export running on a background thread.
+struct ExportJob {
+    done: Arc<AtomicUsize>,
+    total: Arc<AtomicUsize>,
+    cancel: Arc<AtomicBool>,
+    rx: mpsc::Receiver<Result<usize, String>>,
+    name: String,
+}
 
 pub struct App {
     settings: Settings,
@@ -61,6 +92,21 @@ pub struct App {
     hex_text: Option<String>,
     status: String,
     show_about: bool,
+    // live sources and animation (spec §14)
+    anim: Anim,
+    level: f64,
+    frame: u64,
+    t0: Instant,
+    live: Option<Live>,
+    live_first: bool,
+    new_frame: bool,
+    mic: Option<media::Mic>,
+    recorder: Option<Recorder>,
+    export_job: Option<ExportJob>,
+    // layers panel
+    detect_n: usize,
+    groups: HashMap<usize, Vec<[u8; 3]>>,
+    chars_text: String,
 }
 
 impl App {
@@ -94,6 +140,19 @@ impl App {
             hex_text: None,
             status: String::new(),
             show_about: false,
+            anim: Anim::default(),
+            level: 0.0,
+            frame: 0,
+            t0: Instant::now(),
+            live: None,
+            live_first: false,
+            new_frame: false,
+            mic: None,
+            recorder: None,
+            export_job: None,
+            detect_n: 4,
+            groups: HashMap::new(),
+            chars_text: String::new(),
         };
         // restore the last recipe
         if let Some(r) = cc.storage.and_then(|s| s.get_string("recipe")).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
@@ -153,6 +212,11 @@ impl App {
             }
             return;
         }
+        if media::is_video(&path) {
+            self.open_video(ctx, path);
+            return;
+        }
+        self.stop_live();
         match io::load(&path) {
             Ok(img) => {
                 let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("image").to_string();
@@ -170,9 +234,14 @@ impl App {
         self.result_tex = None;
         self.rendered_key.clear();
         self.fit_pending = true;
+        self.groups.clear();
     }
 
     fn close(&mut self) {
+        if self.recorder.is_some() {
+            self.toggle_record();
+        }
+        self.stop_live();
         self.src = None;
         self.original = None;
         self.result = None;
@@ -181,7 +250,7 @@ impl App {
 
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if let Some(p) = rfd::FileDialog::new()
-            .add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"])
+            .add_filter("Images and videos", &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "mp4", "mov", "m4v", "webm", "mkv", "avi"])
             .add_filter("Recipes", &["json"])
             .pick_file()
         {
@@ -195,6 +264,23 @@ impl App {
             return;
         };
         let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(s, _)| s).to_string();
+        if let Some(src) = self.live.as_ref().and_then(|l| l.path.clone()) {
+            // a video exports every frame, with its sound
+            let dlg = rfd::FileDialog::new().set_file_name(format!("{stem}-dithered.mp4"))
+                .add_filter("MP4 video", &["mp4"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"])
+                .add_filter("Current frame (PNG)", &["png"]);
+            if let Some(p) = dlg.save_file() {
+                if media::is_video(&p) || p.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif")) {
+                    self.export_video(src, p);
+                } else {
+                    self.status = match io::save(res, &p, self.export_scale) {
+                        Ok(()) => "Exported the current frame".into(),
+                        Err(e) => format!("Could not save: {e}"),
+                    };
+                }
+            }
+            return;
+        }
         let mut dlg = rfd::FileDialog::new().set_file_name(format!("{stem}-dithered.png"))
             .add_filter("PNG", &["png"]).add_filter("WebP", &["webp"]).add_filter("JPEG", &["jpg", "jpeg"])
             .add_filter("BMP", &["bmp"]).add_filter("TIFF", &["tif", "tiff"]);
@@ -240,6 +326,361 @@ impl App {
         }
     }
 
+    // ------------------------------------------------------------ live sources, animation, recording
+    fn open_video(&mut self, ctx: &egui::Context, path: PathBuf) {
+        self.stop_live();
+        let c = ctx.clone();
+        match Live::video(&path, move || c.request_repaint()) {
+            Ok(l) => {
+                self.live = Some(l);
+                self.live_first = true;
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    fn toggle_camera(&mut self, ctx: &egui::Context) {
+        if self.live.as_ref().map_or(false, |l| l.camera) {
+            self.stop_live();
+            return;
+        }
+        self.stop_live();
+        let c = ctx.clone();
+        match Live::camera(move || c.request_repaint()) {
+            Ok(l) => {
+                self.live = Some(l);
+                self.live_first = true;
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    fn toggle_play(&mut self, ctx: &egui::Context) {
+        let Some(l) = &mut self.live else { return };
+        if l.camera {
+            return;
+        }
+        if l.playing() {
+            l.pause();
+        } else {
+            let c = ctx.clone();
+            if let Err(e) = l.play(move || c.request_repaint()) {
+                self.status = e;
+            }
+        }
+    }
+
+    /// Stops the video or camera; the last frame stays open as a normal document.
+    fn stop_live(&mut self) {
+        if let Some(l) = self.live.take() {
+            if self.src.is_some() {
+                self.name = format!("{} frame.png", l.name.rsplit_once('.').map_or(l.name.as_str(), |(s, _)| s));
+            }
+        }
+    }
+
+    fn set_driver(&mut self, d: Driver) {
+        self.anim.driver = d;
+        self.mic = None;
+        match d {
+            Driver::Mic => match media::Mic::start() {
+                Ok(m) => self.mic = Some(m),
+                Err(e) => {
+                    self.status = e;
+                    self.anim.driver = Driver::Off;
+                }
+            },
+            Driver::Media if !self.live.as_ref().map_or(false, |l| l.sound) => self.status = "Open a video with sound to use it".into(),
+            Driver::Off => self.level = 0.0,
+            _ => {}
+        }
+    }
+
+    /// Runs once per UI frame: the driver level, new live frames, recording.
+    fn live_tick(&mut self, ctx: &egui::Context) {
+        let raw = match self.anim.driver {
+            Driver::Pulse => media::pulse(self.t0.elapsed().as_secs_f64(), self.anim.bpm),
+            Driver::Mic => self.mic.as_ref().map_or(0.0, |m| media::load_level(&m.level)),
+            Driver::Media => self.live.as_ref().map_or(0.0, |l| media::load_level(&l.level)),
+            Driver::Off => 0.0,
+        };
+        self.level = media::smooth(self.level, raw);
+        if self.anim.active() || self.recorder.is_some() {
+            ctx.request_repaint();
+        }
+        let mut frame = None;
+        if let Some(l) = &self.live {
+            if let Some(e) = l.error.lock().unwrap().take() {
+                self.status = e;
+            }
+            if !self.busy {
+                frame = l.latest.lock().unwrap().take();
+            }
+        }
+        if let Some(img) = frame {
+            let resized = self.src.as_ref().map_or(true, |s| s.width != img.width || s.height != img.height);
+            if self.live_first || resized {
+                self.live_first = false;
+                let name = self.live.as_ref().map_or_else(|| "video".into(), |l| l.name.clone());
+                self.load_image(ctx, img, name);
+            } else {
+                self.original = Some(texture(ctx, "original", &img));
+                self.src = Some(Arc::new(img));
+            }
+            self.new_frame = true;
+        }
+        self.record_fill();
+    }
+
+    fn toggle_record(&mut self) {
+        if let Some(r) = self.recorder.take() {
+            let n = r.n;
+            let name = r.path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            self.status = match r.enc.finish() {
+                Ok(()) => format!("Saved {name} ({n} frames)"),
+                Err(e) => e,
+            };
+            return;
+        }
+        let Some(res) = &self.result else {
+            self.status = "Open an image, a video or the camera first".into();
+            return;
+        };
+        let img = res.image.clone();
+        let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(s, _)| s).to_string();
+        let Some(path) = rfd::FileDialog::new().set_file_name(format!("{stem}-live.mp4"))
+            .add_filter("MP4 video", &["mp4"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"]).save_file() else { return };
+        match media::Encoder::new(&path, img.width, img.height, RECORD_FPS, None, self.export_scale) {
+            Ok(enc) => {
+                self.recorder = Some(Recorder { enc, t0: Instant::now(), n: 0, last: img, path });
+                self.status = "Recording what you see. For a video file with its sound, use Export instead.".into();
+            }
+            Err(e) => self.status = e,
+        }
+    }
+
+    fn record_push(&mut self, img: &Image) {
+        if let Some(r) = &mut self.recorder {
+            if r.last.width == img.width && r.last.height == img.height {
+                r.last = img.clone();
+            }
+        }
+        self.record_fill();
+    }
+
+    /// Writes frames up to now, repeating the latest result.
+    fn record_fill(&mut self) {
+        let Some(r) = &mut self.recorder else { return };
+        let target = (r.t0.elapsed().as_secs_f64() * RECORD_FPS) as usize + 1;
+        let mut failed = None;
+        while r.n < target {
+            if let Err(e) = r.enc.write(&r.last) {
+                failed = Some(e);
+                break;
+            }
+            r.n += 1;
+        }
+        if let Some(e) = failed {
+            self.status = format!("Recording stopped: {e}");
+            if let Some(r) = self.recorder.take() {
+                r.enc.abort();
+            }
+        }
+    }
+
+    fn export_video(&mut self, src: PathBuf, dst: PathBuf) {
+        let (done, total, cancel) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(1)), Arc::new(AtomicBool::new(false)));
+        let (tx, rx) = mpsc::channel();
+        let mut anim = self.anim.clone();
+        if anim.driver == Driver::Mic {
+            anim.driver = Driver::Off; // the microphone can't follow an offline render
+        }
+        let (recipe, scale) = (self.recipe(), self.export_scale);
+        let (d2, t2, c2) = (done.clone(), total.clone(), cancel.clone());
+        std::thread::spawn(move || {
+            let r = media::render_video(&src, &dst, &recipe, &anim, 0, scale, |n, t| {
+                d2.store(n, Ordering::Relaxed);
+                t2.store(t, Ordering::Relaxed);
+                !c2.load(Ordering::Relaxed)
+            });
+            let _ = tx.send(r);
+        });
+        let name = self.name.clone();
+        self.export_job = Some(ExportJob { done, total, cancel, rx, name });
+    }
+
+    // ------------------------------------------------------------ layers (spec §13)
+    fn base_style(&self, algo: &str) -> Settings {
+        let mut r = engine::normalize(&json!({
+            "algorithm": algo, "colorMode": self.settings.color_mode.as_str(), "adaptive": self.settings.adaptive,
+            "palette": self.recipe()["palette"].clone(),
+        }));
+        r.layers.clear();
+        r
+    }
+
+    fn group_swatches(&mut self, n: usize) -> Vec<[u8; 3]> {
+        let Some(src) = &self.src else { return Vec::new() };
+        self.groups.entry(n).or_insert_with(|| {
+            engine::detect_groups(src, n).iter().filter_map(|h| engine::parse_hex(h).ok()).collect()
+        }).clone()
+    }
+
+    fn detect_layers(&mut self, colors: bool) {
+        let k = self.detect_n.clamp(2, 8);
+        self.settings.layers = (0..k).map(|i| Layer {
+            select: if colors { Select::Group } else { Select::Luminance },
+            min: if colors { 0.0 } else { (256.0 * i as f64 / k as f64).round() },
+            max: if colors { 255.0 } else { (256.0 * (i + 1) as f64 / k as f64).round() - 1.0 },
+            groups: k,
+            group: i,
+            recipe: self.base_style(DETECT_STYLES[i]),
+        }).collect();
+    }
+
+    fn layers_panel(&mut self, ui: &mut egui::Ui) {
+        row(ui, "Detect", |ui, label| {
+            ui.add(egui::DragValue::new(&mut self.detect_n).range(2..=8)).labelled_by(label).on_hover_text("How many layers to detect");
+            if ui.small_button("Colors").on_hover_text("One layer per main color of the image").clicked() {
+                self.detect_layers(true);
+            }
+            if ui.small_button("Tones").on_hover_text("One layer per brightness band").clicked() {
+                self.detect_layers(false);
+            }
+            if ui.small_button("+ Add").clicked() && self.settings.layers.len() < engine::MAX_LAYERS {
+                let recipe = self.base_style("bayer-8");
+                self.settings.layers.push(Layer { select: Select::Luminance, min: 0.0, max: 127.0, groups: 4, group: 0, recipe });
+            }
+        });
+        if self.settings.layers.is_empty() {
+            ui.label(egui::RichText::new("No layers: the base settings cover the whole image. Detect or add layers to give parts of the image their own style.").small().color(DIM));
+        }
+        let mut remove = None;
+        for i in 0..self.settings.layers.len() {
+            let colors = if self.settings.layers[i].select == Select::Group { self.group_swatches(self.settings.layers[i].groups) } else { Vec::new() };
+            let mut restyle: Option<Settings> = None;
+            let mut wanted_algo: Option<&'static str> = None;
+            egui::Frame::group(ui.style()).show(ui, |ui| {
+                let l = &mut self.settings.layers[i];
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("{}", i + 1)).color(DIM));
+                    let before = l.select;
+                    egui::ComboBox::from_id_salt(("select", i)).width(ui.available_width() - 34.0).selected_text(select_name(l.select)).show_ui(ui, |ui| {
+                        for sel in [Select::Luminance, Select::Edge, Select::Hue, Select::Group] {
+                            ui.selectable_value(&mut l.select, sel, select_name(sel));
+                        }
+                    });
+                    if l.select != before {
+                        (l.min, l.max) = match l.select { Select::Edge => (24.0, 255.0), Select::Hue => (0.0, 60.0), _ => (0.0, 127.0) };
+                        (l.groups, l.group) = (4, 0);
+                    }
+                    if ui.small_button("×").on_hover_text("Remove layer").clicked() {
+                        remove = Some(i);
+                    }
+                });
+                if l.select == Select::Group {
+                    row(ui, "Group", |ui, label| {
+                        if ui.add(egui::DragValue::new(&mut l.groups).range(2..=16)).labelled_by(label).on_hover_text("Number of color groups").changed() {
+                            l.group = 0;
+                        }
+                        for (k, c) in colors.iter().enumerate() {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
+                            ui.painter().rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2]));
+                            let stroke = if k == l.group { Stroke::new(2.0, ACCENT) } else { Stroke::new(1.0, Color32::BLACK) };
+                            ui.painter().rect_stroke(r, 2.0, stroke, egui::StrokeKind::Outside);
+                            if resp.on_hover_text(format!("Group {}  {}", k + 1, engine::to_hex(*c))).clicked() {
+                                l.group = k;
+                            }
+                        }
+                    });
+                } else {
+                    let top = if l.select == Select::Hue { 360.0 } else { 255.0 };
+                    row(ui, if l.select == Select::Hue { "Hue (°)" } else { "Range" }, |ui, label| {
+                        ui.add(egui::DragValue::new(&mut l.min).range(0.0..=top)).labelled_by(label)
+                            .on_hover_text("Cells between min and max. If min is above max, the range wraps around.");
+                        ui.label("–");
+                        ui.add(egui::DragValue::new(&mut l.max).range(0.0..=top));
+                    });
+                }
+                let current = engine::ALGORITHMS.iter().find(|a| a.id == l.recipe.algorithm).map_or("", |a| a.name);
+                row(ui, "Style", |ui, label| {
+                    egui::ComboBox::from_id_salt(("style", i)).width(ui.available_width()).selected_text(current).height(500.0).show_ui(ui, |ui| {
+                        ui.label(egui::RichText::new("LOOKS").small().strong().color(DIM));
+                        for look in engine::looks() {
+                            if ui.selectable_label(false, format!("  {}", look.name)).clicked() {
+                                let mut r = engine::normalize(&look.recipe);
+                                r.layers.clear();
+                                r.then.clear();
+                                restyle = Some(r);
+                            }
+                        }
+                        let mut group = "";
+                        for a in engine::ALGORITHMS {
+                            if a.group != group {
+                                group = a.group;
+                                ui.label(egui::RichText::new(group.to_uppercase()).small().strong().color(DIM));
+                            }
+                            if ui.selectable_label(a.id == l.recipe.algorithm, format!("  {}", a.name)).clicked() {
+                                wanted_algo = Some(a.id);
+                            }
+                        }
+                    }).response.labelled_by(label);
+                });
+                row(ui, "Pixel Size", |ui, label| {
+                    ui.add(egui::DragValue::new(&mut l.recipe.scale).range(1..=64)).labelled_by(label);
+                    ui.checkbox(&mut l.recipe.ascii, "Symbols");
+                });
+            });
+            if let Some(a) = wanted_algo {
+                let (scale, ascii) = (self.settings.layers[i].recipe.scale, self.settings.layers[i].recipe.ascii);
+                let mut r = self.base_style(a);
+                (r.scale, r.ascii) = (scale, ascii);
+                restyle = Some(r);
+            }
+            if let Some(r) = restyle {
+                self.settings.layers[i].recipe = r;
+            }
+        }
+        if let Some(i) = remove {
+            self.settings.layers.remove(i);
+        }
+    }
+
+    fn animate_panel(&mut self, ui: &mut egui::Ui) {
+        let mut driver = self.anim.driver;
+        let name = |d: Driver| media::DRIVERS.iter().find(|x| x.0 == d).map_or("", |x| x.1);
+        row(ui, "Driver", |ui, label| {
+            egui::ComboBox::from_id_salt("driver").width(ui.available_width()).selected_text(name(driver)).show_ui(ui, |ui| {
+                for (d, n) in media::DRIVERS {
+                    ui.selectable_value(&mut driver, d, n);
+                }
+            }).response.labelled_by(label);
+        });
+        if driver != self.anim.driver {
+            self.set_driver(driver);
+        }
+        if self.anim.driver != Driver::Off {
+            row(ui, "Level", |ui, _label| ui.add(egui::ProgressBar::new(self.level as f32).desired_height(6.0)));
+            let target = media::TARGETS.iter().find(|t| t.0 == self.anim.target).map_or("", |t| t.1);
+            row(ui, "Moves", |ui, label| {
+                egui::ComboBox::from_id_salt("target").width(ui.available_width()).selected_text(target).show_ui(ui, |ui| {
+                    for (id, n) in media::TARGETS {
+                        ui.selectable_value(&mut self.anim.target, id.to_string(), n);
+                    }
+                }).response.labelled_by(label);
+            });
+            let mut amt = self.anim.amount * 100.0;
+            if slider(ui, "Amount", &mut amt, 0.0..=100.0, 1.0) {
+                self.anim.amount = amt / 100.0;
+            }
+            if self.anim.driver == Driver::Pulse {
+                slider(ui, "BPM", &mut self.anim.bpm, 30.0..=240.0, 1.0);
+            }
+        }
+        row(ui, "", |ui, _label| ui.checkbox(&mut self.anim.boil, "Boil (new seed each frame)")
+            .on_hover_text("Noise, glitch and low-poly styles shimmer"));
+    }
+
     // ------------------------------------------------------------ rendering
     fn pump_render(&mut self, ctx: &egui::Context) {
         while let Ok((job, res)) = self.rx.try_recv() {
@@ -249,6 +690,7 @@ impl App {
             match res {
                 Ok(r) => {
                     self.result_tex = Some(texture(ctx, "result", &r.image));
+                    self.record_push(&r.image);
                     self.result = Some(r);
                 }
                 Err(e) => self.status = e,
@@ -256,13 +698,17 @@ impl App {
         }
         let Some(src) = &self.src else { return };
         let key = self.recipe().to_string();
-        if self.busy || key == self.rendered_key {
+        let moving = self.anim.active() || self.new_frame;
+        if self.busy || (key == self.rendered_key && !moving) {
             return;
         }
+        self.new_frame = false;
         self.busy = true;
         self.job += 1;
         self.rendered_key = key;
-        let (job, tx, src, recipe, ctx) = (self.job, self.tx.clone(), src.clone(), self.recipe(), ctx.clone());
+        let recipe = media::animate(&self.recipe(), &self.anim, self.level, self.frame);
+        self.frame += 1;
+        let (job, tx, src, ctx) = (self.job, self.tx.clone(), src.clone(), ctx.clone());
         std::thread::spawn(move || {
             let _ = tx.send((job, engine::dither(&src, &recipe)));
             ctx.request_repaint();
@@ -436,17 +882,18 @@ impl App {
                 }).response.labelled_by(label);
             });
             let algo = self.settings.algorithm.clone();
-            let diffusion = engine::kernel(&algo).is_some() || algo == "riemersma" || algo == "dot-diffusion" || algo == "knoll-8";
+            let rows = engine::kernel(&algo).is_some() || FS_VARIANTS.contains(&algo.as_str());
+            let diffusion = rows || QUEUED.contains(&algo.as_str());
             let mut pct = self.settings.strength * 100.0;
             ui.add_enabled_ui(algo != "threshold", |ui| {
                 if slider(ui, if diffusion { "Diffusion %" } else { "Spread %" }, &mut pct, 0.0..=200.0, 1.0) {
                     self.settings.strength = pct / 100.0;
                 }
             });
-            if engine::kernel(&algo).is_some() {
+            if rows {
                 row(ui, "", |ui, _label| ui.checkbox(&mut self.settings.serpentine, "Serpentine scan"));
             }
-            if matches!(algo.as_str(), "random" | "triangular" | "rgb-noise") {
+            if SEEDED.contains(&algo.as_str()) || self.settings.lowpoly >= 2 {
                 row(ui, "Seed", |ui, label| {
                     ui.add(egui::DragValue::new(&mut self.settings.seed)).labelled_by(label);
                     if ui.small_button("Shuffle").clicked() {
@@ -538,12 +985,31 @@ impl App {
             });
         });
 
+        egui::CollapsingHeader::new("Layers").default_open(true).show(ui, |ui| self.layers_panel(ui));
+        egui::CollapsingHeader::new("Animate").default_open(true).show(ui, |ui| self.animate_panel(ui));
+
         egui::CollapsingHeader::new("Output").default_open(true).show(ui, |ui| {
             let mut sc = self.settings.scale as f64;
             if slider(ui, if self.settings.ascii { "Cell size" } else { "Pixel Size" }, &mut sc, 1.0..=32.0, 1.0) {
                 self.settings.scale = sc as usize;
             }
             row(ui, "", |ui, _label| ui.checkbox(&mut self.settings.ascii, "ASCII art").on_hover_text("Each 8×8 block becomes a character; export .txt for the text"));
+            if self.settings.ascii {
+                row(ui, "Characters", |ui, label| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.chars_text).char_limit(64).desired_width(f32::INFINITY))
+                        .labelled_by(label).on_hover_text("Characters from dark to light (printable ASCII, 2 to 64)");
+                    if r.lost_focus() {
+                        self.settings.chars = engine::normalize(&json!({ "chars": self.chars_text })).chars;
+                    }
+                    if !r.has_focus() {
+                        self.chars_text = self.settings.chars.clone();
+                    }
+                });
+            }
+            let mut lp = self.settings.lowpoly as f64;
+            if slider(ui, if lp >= 2.0 { "Low-poly (beta)" } else { "Low-poly (off)" }, &mut lp, 0.0..=64.0, 1.0) {
+                self.settings.lowpoly = if lp < 2.0 { 0 } else { lp as usize };
+            }
             row(ui, "Export Scale", |ui, _label| {
                 for k in [1usize, 2, 4, 8] {
                     ui.selectable_value(&mut self.export_scale, k, format!("{k}×"));
@@ -634,6 +1100,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.shortcuts(ui);
+        self.live_tick(&ctx);
         self.pump_render(&ctx);
         let ppp = ctx.pixels_per_point();
 
@@ -642,9 +1109,11 @@ impl eframe::App for App {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("File", |ui| {
                     if ui.button("Open…   Ctrl+O").clicked() { self.open_dialog(&ctx); ui.close(); }
-                    if ui.button("Open Sample Image").clicked() { self.load_image(&ctx, sample(), "sample.png".into()); ui.close(); }
+                    if ui.button("Open Sample Image").clicked() { self.stop_live(); self.load_image(&ctx, sample(), "sample.png".into()); ui.close(); }
+                    if ui.button("Live Camera").clicked() { self.toggle_camera(&ctx); ui.close(); }
                     ui.separator();
                     if ui.button("Export…   Ctrl+S").clicked() { self.export_dialog(); ui.close(); }
+                    if ui.button(if self.recorder.is_some() { "Stop Recording" } else { "Record Video…" }).clicked() { self.toggle_record(); ui.close(); }
                     ui.separator();
                     if ui.button("Import Recipe…").clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("Recipe", &["json"]).pick_file() { self.open_path(&ctx, p); }
@@ -698,7 +1167,21 @@ impl eframe::App for App {
                         self.export_dialog();
                     }
                     if ui.button("Open").clicked() { self.open_dialog(&ctx); }
-                    if self.busy { ui.add(egui::Spinner::new()); }
+                    let cam = self.live.as_ref().map_or(false, |l| l.camera);
+                    if ui.button(if cam { "Stop Camera" } else { "Camera" }).on_hover_text("Live dithered camera (needs ffmpeg). Press again to freeze the frame.").clicked() {
+                        self.toggle_camera(&ctx);
+                    }
+                    let rec = if self.recorder.is_some() { egui::RichText::new("● Stop Recording").color(Color32::from_rgb(0xff, 0x8a, 0x8a)) } else { egui::RichText::new("Record") };
+                    if ui.button(rec).on_hover_text("Record what you see to a video (needs ffmpeg)").clicked() {
+                        self.toggle_record();
+                    }
+                    let playing = self.live.as_ref().filter(|l| !l.camera).map(|l| l.playing());
+                    if let Some(playing) = playing {
+                        if ui.button(if playing { "Pause" } else { "Play" }).clicked() {
+                            self.toggle_play(&ctx);
+                        }
+                    }
+                    if self.busy && self.live.is_none() && !self.anim.active() { ui.add(egui::Spinner::new()); }
                 });
             });
         });
@@ -720,7 +1203,10 @@ impl eframe::App for App {
                 }
                 let s = &self.settings;
                 let name = engine::ALGORITHMS.iter().find(|a| a.id == s.algorithm).map_or("", |a| a.name);
-                ui.label(small(format!("{name}{} · {:?}{}", if s.scale > 1 { format!(" · {}px", s.scale) } else { String::new() }, s.color_mode, if s.ascii { " · ASCII" } else { "" })));
+                ui.label(small(format!("{name}{} · {:?}{}{}{}{}", if s.scale > 1 { format!(" · {}px", s.scale) } else { String::new() }, s.color_mode,
+                    if s.ascii { " · ASCII" } else { "" }, if s.lowpoly > 0 { " · low-poly" } else { "" },
+                    if s.layers.is_empty() { String::new() } else { format!(" · {} layers", s.layers.len()) },
+                    if self.live.is_some() { " · live" } else { "" })));
                 if !self.status.is_empty() {
                     ui.separator();
                     ui.label(small(self.status.clone()));
@@ -808,6 +1294,29 @@ impl eframe::App for App {
                 self.hex_text = None;
             }
         }
+        let mut finished = None;
+        if let Some(job) = &self.export_job {
+            let (done, total) = (job.done.load(Ordering::Relaxed), job.total.load(Ordering::Relaxed).max(1));
+            egui::Window::new("Export Video").collapsible(false).resizable(false).show(&ctx, |ui| {
+                ui.label(format!("Rendering every frame of {}…", job.name));
+                ui.add(egui::ProgressBar::new(done as f32 / total as f32).show_percentage());
+                if ui.button("Cancel").clicked() {
+                    job.cancel.store(true, Ordering::Relaxed);
+                }
+            });
+            if let Ok(r) = job.rx.try_recv() {
+                finished = Some((r, job.cancel.load(Ordering::Relaxed)));
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some((r, cancelled)) = finished {
+            self.export_job = None;
+            self.status = match r {
+                Ok(_) if cancelled => "Export cancelled".into(),
+                Ok(n) => format!("Exported the video ({n} frames)"),
+                Err(e) => e,
+            };
+        }
         if self.show_about {
             egui::Window::new("About OpenDither").open(&mut self.show_about).collapsible(false).resizable(false).show(&ctx, |ui| {
                 ui.label(egui::RichText::new(format!("OpenDither {}", env!("CARGO_PKG_VERSION"))).strong());
@@ -822,6 +1331,15 @@ impl eframe::App for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("recipe", self.recipe().to_string());
+    }
+}
+
+fn select_name(s: Select) -> &'static str {
+    match s {
+        Select::Luminance => "Brightness",
+        Select::Edge => "Edges",
+        Select::Hue => "Hue",
+        Select::Group => "Color group",
     }
 }
 
@@ -1035,5 +1553,31 @@ mod tests {
         // the render matches the engine called directly, so the UI adds nothing of its own
         let direct = engine::dither(&sample(), &json!({"look": "halftone-mosaic"})).unwrap();
         assert!(h.state().result.as_ref().unwrap().image.data == direct.image.data);
+    }
+
+    #[test]
+    fn detected_layers_and_pulse_render() {
+        // tall enough that the Layers section is on screen without scrolling
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 2400.0)).build_eframe(|cc| App::new(cc, None));
+        let ctx = h.ctx.clone();
+        h.state_mut().apply_recipe(&Value::Null);
+        h.state_mut().load_image(&ctx, sample(), "sample.png".into());
+        rendered(&mut h);
+        h.get_by_label("Colors").click();
+        let r = rendered(&mut h);
+        assert_eq!(r.settings.layers.len(), 4, "one layer per detected color group");
+        assert!(r.settings.layers.iter().all(|l| l.select == Select::Group));
+        let direct = engine::dither(&sample(), &h.state().recipe()).unwrap();
+        assert!(h.state().result.as_ref().unwrap().image.data == direct.image.data, "same as the engine");
+
+        // a pulse keeps rendering new frames
+        h.state_mut().set_driver(Driver::Pulse);
+        let f0 = h.state().frame;
+        for _ in 0..200 {
+            h.step();
+            if h.state().frame > f0 + 2 { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(h.state().frame > f0 + 2, "animation renders continuously");
     }
 }

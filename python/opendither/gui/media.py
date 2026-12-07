@@ -10,9 +10,12 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QThread, QTimer, QUrl, Qt, Signal
-from PySide6.QtMultimedia import (
-    QAudioFormat, QAudioOutput, QAudioSource, QCamera, QMediaCaptureSession, QMediaDevices, QMediaPlayer, QVideoSink,
-)
+try:
+    from PySide6.QtMultimedia import (
+        QAudioFormat, QAudioOutput, QAudioSource, QCamera, QMediaCaptureSession, QMediaDevices, QMediaPlayer, QVideoSink,
+    )
+except ImportError:  # a system without Qt Multimedia libraries: images still work
+    QMediaPlayer = None
 from PySide6.QtWidgets import QFileDialog, QProgressDialog
 
 from .. import ENGINE
@@ -90,7 +93,15 @@ class MediaMixin:
         job.start()
 
     # ---------------------------------------------------------------- video files and camera
+    def _no_multimedia(self):
+        if QMediaPlayer is None:
+            self._warn("Video", "Video, camera and microphone need Qt Multimedia, which could not be loaded.")
+            return True
+        return False
+
     def open_video(self, path):
+        if self._no_multimedia():
+            return
         self.stop_live()
         player, sink, out = QMediaPlayer(self), QVideoSink(self), QAudioOutput(self)
         player.setVideoSink(sink)
@@ -116,6 +127,8 @@ class MediaMixin:
     def toggle_camera(self):
         if self.live and self.live["kind"] == "camera":
             self.stop_live()
+            return
+        if self._no_multimedia():
             return
         if not QMediaDevices.videoInputs():
             self._warn("Camera", "No camera was found.")
@@ -188,6 +201,9 @@ class MediaMixin:
 
     # ---------------------------------------------------------------- microphone
     def _start_mic(self):
+        if self._no_multimedia():
+            self.anim["source"] = "off"
+            return
         dev = QMediaDevices.defaultAudioInput()
         if dev.isNull():
             self._warn("Microphone", "No microphone was found.")
