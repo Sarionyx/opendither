@@ -28,6 +28,8 @@ IMG = make_test_image(VECTORS["width"], VECTORS["height"])
 def test_matches_reference_vectors(case):
     res = od.dither(IMG, case["settings"])
     assert hashlib.sha256(res.image.tobytes()).hexdigest() == case["sha256"]
+    text = None if res.text is None else hashlib.sha256(res.text.encode("utf-8")).hexdigest()
+    assert text == case.get("text_sha256")
 
 
 def test_palettes_match_spec():
@@ -165,3 +167,39 @@ def test_cli_refuses_decompression_bombs(tmp_path, capsys):
     assert main([str(bomb), str(good), "-o", str(tmp_path / "out")]) == 1
     assert "skipped" in capsys.readouterr().err
     assert (tmp_path / "out" / "ok-dithered.png").exists() and not (tmp_path / "out" / "bomb-dithered.png").exists()
+
+
+# ---------------------------------------------------------------- v0.2 features
+
+
+def test_ascii_font_matches_spec_and_text_shape():
+    spec = json.loads((SPEC / "ascii-font.json").read_text(encoding="utf-8"))
+    assert od.core.ASCII_CHARS == spec["chars"] and od.core.ASCII_GLYPHS == spec["glyphs"]
+    res = od.dither(IMG, ascii=True, scale=1)  # 64x48 image, 8x8 cells
+    lines = res.text.split("\n")
+    assert len(lines) == 6 and {len(line) for line in lines} == {8}
+    assert set(res.text) <= set(spec["chars"] + "\n")
+
+
+def test_original_colors_pixelate_without_palette():
+    res = od.dither(IMG, colorMode="original", scale=4)
+    assert res.palette == []
+    block = res.image[:4, :4, :3].reshape(-1, 3)
+    assert (block == block[0]).all()
+    assert abs(int(block[0, 0]) - IMG[:4, :4, 0].mean()) <= 0.5
+
+
+def test_layered_recipes_are_bounded_and_flat():
+    s = od.normalize_settings({"then": [{"look": "newspaper", "then": [{"ascii": True}]}] * 20 + ["junk"]})
+    assert len(s["then"]) == 8 and s["then"][0]["algorithm"] == "halftone-8" and s["then"][0]["then"] == []
+
+
+def test_cli_writes_ascii_text(tmp_path):
+    from PIL import Image
+
+    from opendither.cli import main
+
+    src = tmp_path / "in.png"
+    Image.fromarray(IMG).save(src)
+    assert main([str(src), "-o", str(tmp_path / "art.txt"), "--ascii"]) == 0
+    assert (tmp_path / "art.txt").read_text(encoding="utf-8").count("\n") == 6

@@ -24,10 +24,12 @@ A recipe is a JSON object. Missing keys take the default.
 | `saturation`  | number                   | `0`                 | -100 – 100 |
 | `gamma`       | number                   | `1`                 | 0.1 – 5 |
 | `invert`      | boolean                  | `false`             | |
-| `colorMode`   | string                   | `"luminance"`       | `"luminance"` or `"rgb"` |
+| `colorMode`   | string                   | `"luminance"`       | `"luminance"`, `"rgb"` or `"original"` (keep the image's own colors: pixelate, §9) |
 | `palette`     | string or array          | `"1-bit"`           | preset id (`spec/palettes.json`) or array of `"#rrggbb"` / `"#rgb"` strings |
 | `adaptive`    | integer                  | `0`                 | 0 = off, 2 – 256 = build palette from the image with median cut (§5) |
 | `sharpen`     | number                   | `0`                 | 0 – 100. Unsharp mask before dithering (§4) |
+| `ascii`       | boolean                  | `false`             | render as ASCII art (§10) |
+| `then`        | array of recipes         | `[]`                | further passes, each applied to the previous output (§11) |
 
 `look` (optional): the id of an entry in `spec/looks.json`. Its `recipe` is applied first and every
 other key in the recipe overrides it.
@@ -36,6 +38,8 @@ Numbers outside their range are clamped. `scale`, `seed` and `adaptive` are trun
 (`adaptive` of 1 counts as 0).
 
 ## 2. Pipeline
+
+(`colorMode: "original"` and `ascii` change steps 3 to 6, see §9 and §10.)
 
 1. **Downscale** by `scale` (§3) → working buffer `W` of RGB doubles, size `w2 × h2`.
 2. **Adjust** every pixel of `W` (§4).
@@ -232,3 +236,35 @@ one-color palette has spread 0.
   In `luminance` mode it equals `random`.
 
 `x, y` are working-buffer coordinates (after downscale).
+
+## 9. Original colors (`colorMode: "original"`)
+
+No palette and no dithering: steps 3 to 5 are skipped and each working pixel keeps its adjusted
+color, rounded per channel as `floor(v + 0.5)`. With `scale > 1` this pixelates the image in its own
+colors. The reported palette is empty.
+
+## 10. ASCII art (`ascii: true`)
+
+Each character covers an `8·scale × 8·scale` block of the image.
+
+1. Downscale by `S = 8 * scale` instead of `scale` (§3), then adjust (§4). Each working pixel is one
+   character cell.
+2. Resolve the palette as usual (§2 step 3) unless `colorMode` is `"original"`.
+3. Dither the luminance `L` of every cell (§2 step 4 formula, whatever the `colorMode`) against the
+   ten levels `255 * i / 9` for `i = 0 … 9`, with the recipe's algorithm. The resulting index picks
+   a character from the ramp in `spec/ascii-font.json` (`" .:-=+*#%@"`, lightest first).
+4. Colors per cell. Background: black in `original` mode, otherwise the palette color with the
+   lowest luminance (first one on ties). Foreground: in `luminance` mode the palette color with the
+   highest luminance (first one on ties); in `rgb` mode the nearest palette color (§6) to the cell's
+   adjusted RGB; in `original` mode the cell's adjusted color rounded with `floor(v + 0.5)`.
+5. Output pixel `(x, y)` lies in cell `(floor(x / S), floor(y / S))` at glyph position
+   `gx = floor((x mod S) / scale)`, `gy = floor((y mod S) / scale)`; it takes the foreground color
+   when bit `7 - gx` of row `gy` of the glyph is set, else the background. Alpha is the source alpha.
+6. Implementations also return the text: one line per cell row, joined with `
+`, no trailing newline.
+
+## 11. Layered recipes (`then`)
+
+`then` is a list of recipes applied in order, each to the RGBA output of the previous pass. Each
+entry is normalized on its own (it may use `look`); `then` inside an entry is ignored, and only the
+first 8 entries are used. The result's palette and text are those of the last pass.

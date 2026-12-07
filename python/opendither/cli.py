@@ -30,7 +30,8 @@ def build_parser():
     p.add_argument("-a", "--algorithm", help="dithering algorithm (see --list)")
     p.add_argument("-l", "--look", help="start from a ready-made look (see --list)")
     p.add_argument("-p", "--palette", help="preset id or colors, e.g. '#000,#fff'")
-    p.add_argument("-m", "--color-mode", choices=["luminance", "rgb"])
+    p.add_argument("-m", "--color-mode", choices=["luminance", "rgb", "original"],
+                   help="original keeps the image's colors (pixelate)")
     p.add_argument("-s", "--scale", type=int, help="pixel size (1-64)")
     p.add_argument("--strength", type=float, help="diffusion / spread amount, 0-2 (1 = 100%%)")
     p.add_argument("--no-serpentine", action="store_true", help="scan every row left to right")
@@ -41,6 +42,7 @@ def build_parser():
     p.add_argument("--gamma", type=float)
     p.add_argument("--sharpen", type=float, help="unsharp mask before dithering, 0-100")
     p.add_argument("--invert", action="store_true")
+    p.add_argument("--ascii", action="store_true", help="ASCII art; write a .txt output to get the text")
     p.add_argument("--adaptive", type=int, help="build an N-color palette from the image")
     p.add_argument("--export-scale", type=int, default=1, help="upscale the output N times (nearest neighbour)")
     p.add_argument("--format", help="output format when writing to a folder (png, webp, gif, jpg...); "
@@ -65,6 +67,8 @@ def recipe_from_args(a):
         s["serpentine"] = False
     if a.invert:
         s["invert"] = True
+    if a.ascii:
+        s["ascii"] = True
     return s
 
 

@@ -47,7 +47,16 @@ CASES.push(
   { algorithm: 'rgb-noise', colorMode: 'rgb', palette: 'rgb-8', seed: 7 },
   { algorithm: 'triangular', colorMode: 'rgb', palette: 'vapor', seed: 3, strength: 1.4 },
   { algorithm: 'rings', colorMode: 'rgb', palette: 'sunset', scale: 3 },
-  { algorithm: 'spiral-8', palette: 'cyanotype', contrast: 20 }
+  { algorithm: 'spiral-8', palette: 'cyanotype', contrast: 20 },
+  { colorMode: 'original', scale: 4 },
+  { colorMode: 'original', scale: 3, contrast: 30, sharpen: 50 },
+  { ascii: true },
+  { ascii: true, algorithm: 'bayer-4', palette: 'phosphor' },
+  { ascii: true, colorMode: 'rgb', palette: 'ega-16', algorithm: 'atkinson' },
+  { ascii: true, colorMode: 'original', algorithm: 'threshold' },
+  { ascii: true, scale: 2, colorMode: 'rgb', adaptive: 4, algorithm: 'knoll-8' },
+  { colorMode: 'original', scale: 4, then: [{ algorithm: 'halftone-8', palette: 'newsprint' }] },
+  { look: 'newspaper', then: [{ ascii: true, colorMode: 'original' }, { colorMode: 'rgb', palette: 'vapor', algorithm: 'bayer-4' }] }
 );
 
 function sha(res) {
@@ -56,7 +65,11 @@ function sha(res) {
 
 function run() {
   const img = testImage(64, 48);
-  return CASES.map((settings) => ({ settings, sha256: sha(OD.dither(img, settings)) }));
+  return CASES.map((settings) => {
+    const res = OD.dither(img, settings), out = { settings, sha256: sha(res) };
+    if (res.text !== null) out.text_sha256 = crypto.createHash('sha256').update(res.text, 'utf8').digest('hex');
+    return out;
+  });
 }
 
 if (process.argv.includes('--write')) {
@@ -73,8 +86,9 @@ if (process.argv.includes('--write')) {
   const img = testImage(ref.width, ref.height);
   let fail = 0;
   for (const c of ref.cases) {
-    const got = sha(OD.dither(img, c.settings));
-    if (got !== c.sha256) { fail++; console.log('FAIL', JSON.stringify(c.settings)); }
+    const res = OD.dither(img, c.settings);
+    const text = res.text === null ? undefined : crypto.createHash('sha256').update(res.text, 'utf8').digest('hex');
+    if (sha(res) !== c.sha256 || text !== c.text_sha256) { fail++; console.log('FAIL', JSON.stringify(c.settings)); }
   }
   console.log(`${ref.cases.length - fail}/${ref.cases.length} vectors match`);
   process.exit(fail ? 1 : 0);

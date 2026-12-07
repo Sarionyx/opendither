@@ -76,4 +76,14 @@ test('hostile recipes are bounded or ignored', () => {
   assert.strictEqual({}.invert, undefined); // no prototype pollution
 });
 
+test('ascii font matches spec, original mode keeps colors, then is bounded', () => {
+  const spec = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'spec', 'ascii-font.json'), 'utf8'));
+  assert.strictEqual(OD.asciiChars, spec.chars); assert.deepStrictEqual(OD.asciiGlyphs, spec.glyphs);
+  const r = OD.dither(flat(16, 16, 77), { colorMode: 'original', scale: 4 });
+  assert.deepStrictEqual(r.palette, []); assert.strictEqual(r.data[0], 77);
+  const a = OD.dither(flat(32, 16, 200), { ascii: true });
+  assert.strictEqual(a.text.split('\n').length, 2);
+  assert.strictEqual(OD.normalizeSettings({ then: new Array(20).fill({ ascii: true, then: [{}] }) }).then.length, 8);
+});
+
 console.log(`${n} sanity tests passed`);

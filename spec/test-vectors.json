@@ -459,6 +459,98 @@
         "contrast": 20
       },
       "sha256": "9501e7214b2e170b826532c9ddfb900ad66144a4979690c02700d22d1a71c370"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "scale": 4
+      },
+      "sha256": "b83afe3bb0756c837ae259f67f21e6be2f3de615dada6e96422226cd2de0856f"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "scale": 3,
+        "contrast": 30,
+        "sharpen": 50
+      },
+      "sha256": "07e0784ccb3efa5cca8bd559287e7024104e6a400b49fcab9f89a8ebbf1069eb"
+    },
+    {
+      "settings": {
+        "ascii": true
+      },
+      "sha256": "8bcb83093a20669a31b7c722adf0ff7dba0624db8a5959fca9aea05f57a20112",
+      "text_sha256": "1d6f3e5a63df3e8118b43c4dd33f7687635c36f70617680aea966a911efdb827"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "algorithm": "bayer-4",
+        "palette": "phosphor"
+      },
+      "sha256": "c2c4e39c1f96931170861d5c745e2074798d0e5cdcac28a5b44e220c200bb678",
+      "text_sha256": "33249900ef5ed73d24469509c92d772a56a16ad87830584794e981d65d53cac0"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "colorMode": "rgb",
+        "palette": "ega-16",
+        "algorithm": "atkinson"
+      },
+      "sha256": "1bb650de83f9366055b2e8e53a00ce5bc75fdda7886b38ce21ba3824199923a4",
+      "text_sha256": "9185487af1eafd60d0b7db3c6f6664a5b52cc05892a9ba60d896fd798828dc3d"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "colorMode": "original",
+        "algorithm": "threshold"
+      },
+      "sha256": "81cdb60f0d63c106600c21766937f64fa856080d10e431ef5e491122f06eb970",
+      "text_sha256": "56f5be7b23ed60674580d0712ddc1a31fc7247cdf199bf1f4f310c4be57a31e5"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "scale": 2,
+        "colorMode": "rgb",
+        "adaptive": 4,
+        "algorithm": "knoll-8"
+      },
+      "sha256": "e6e8fc4219368d12471de81e1d2a9b7606924539405cd51f2e23557f977c2d0c",
+      "text_sha256": "2cc4e9a099ea8f0efc95e6bf5edec385748b2859451c089aca8db02d7059d245"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "scale": 4,
+        "then": [
+          {
+            "algorithm": "halftone-8",
+            "palette": "newsprint"
+          }
+        ]
+      },
+      "sha256": "fae3b200215dba65b1e98ecc395e5523ccb34ccfa212e7d62c720ef7d5ace1d3"
+    },
+    {
+      "settings": {
+        "look": "newspaper",
+        "then": [
+          {
+            "ascii": true,
+            "colorMode": "original"
+          },
+          {
+            "colorMode": "rgb",
+            "palette": "vapor",
+            "algorithm": "bayer-4"
+          }
+        ]
+      },
+      "sha256": "6f1b24a708b3f8a3c990d49f65296f7e47b0dc2b86f249813001b725d237d41f"
     }
   ]
 }

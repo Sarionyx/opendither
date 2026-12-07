@@ -118,6 +118,10 @@
   // 64x64 void-and-cluster blue-noise ranks, uint16 LE, base64 (copy of spec/blue-noise-64.txt)
   var BLUE_NOISE_64 = 'nAU4DL4OCwqoAAYNLwStDioHRAl4DigNSwprBnwAcgnKAqYHvgqVDEMBEg99AowKfQWqBukBYw1mBwUAXwWbB0QNIQtGCNYJ1QIVDjcEMwmBCxcGewybD6oAjAhcAnELpg0RBR0A3wOdCyUJigxUBEUAewugD/wIbwc9C1EC5A29Ad4I7QLkBEMIPAavCeYCcwxjASAGWgIxBPsLZwMtDgoNyAUPAKwDAwpsBLIIlw0xA2MPKwn7A/sJpg8oDG4JJwO5ACAErg0LBgQLqgfnAFIOxAHiCBYExgvJBksOhQNZAcwIowqCD34FCgGZBvAO0AniBcUBbwMhDdIOSglSBMUPQAfzDOEKEA6VAf8PfwUgCK0Kcg91C68IIQ9PBQUHxwGcC1sPIwf1DSkG3Qt3AagHXAzFAO0NvAJIBogBggSICgQPIQcyDCIAsw4HBW0KywMYDWEFgAoMAvkMqAm9BTgPNQwrArkHmgkwDm4CZgg9A/sNHAcvChkFWABXBnUKqQvZABQGFALCAwwHQgsmAOMNPwP/BIgAJwdXAaUMhwhACogEMgmgAjcIsADYDzkFRwpKBOcKagUKCGULSg6gCIkNdwVfAnMJhAPrCAkC+w/cBmUIMQCwDtAHqwTLABgLQQcuBDoGGw1RA+wKsQwABQgM4wBUCx4PdQJyCOUMZgMhBdoNwwnuDuYL7whIDVcEFQq3BtcMoQmtDXIKjQLdA64OzQCnDVkF+wwKCwkDDAlgDW8C8wYrD6sMfgCcA78G5gHuBxULQg9WBjMN+AcODPcC3A01C48GWQO0D1wI+g2+AiEKUQ5gAcAE2gaLAPIPhAd7CcUDwgXPCzMOhAG2B/0IzQIkBN0HnAA/BbUCrwe/Dt0BcwjYAl8EHAZSD9ILRgbgByEMrAEUCjUEqA6SBo0AUw6tCaEBswRpCbAK4w8JDJoAEA2dBC0BXAuCBW8BEwqEBB8CxAyLCdcKzgFkBYEMowAKCa0LVA9+CPEJSAL9Bb0NqAEBCUQHeQSmCj4PJwAMDWcKZAaRDDwPswkXAQMM0QWXD4ILSQ4hCC8AUAkoAqoKXwOLD/sFrgfzAcwMDQi1BfgLAwNLB5IOvwWEAvsE4Qg4A0IKjgevDQUE5g5NBt8INw9HBaEANgZ6DZUDsQfXDpcFegfPAkIN9wM+DsAKnAT1DKUPgACvDJ0ChAaVC2AFqw9cAfEKXQMxBnkNpQrTA7cA9ga2AckKewXTDMMEFw7KBtIIXQBYDHQJvgRFC6sDqA/YCJINSQFHCDcN9QkNDoMGhw+VAmwJagDbCngMFAGHB30LAQPADrUI1wveCSAC4APkCkYANQbWCysBpwjBAswHYQqNA5oFvAmMDsMDUAhhAhkJmQTSDX0IEALOBBUJAA34CR4Ecg0kA/EPoAdYAfwLDgRwCsgNJgPZDoABGApSAFoF/gpBBIkLKQBTB/kD8AC8C2UFTg7BBjMI0gIBDtcDIgkIDQIHhQQkAOEPwAayDZsM5Aj9DvIE4wY5D2EMBAF9Bp8Lzg1fB3MB0wqaBrIMdQ5tBzsA3AvaD8wGdw67As0HCA8yBvsIxwBdC78JlgIbDzUFRAHQBpQIZQ1cBtEH8QxjAvIGeA8RAzEM7Q6RCmQIqwFVDJADXA8oBfQJKAaRD0cBMgqSAvcKPQWQCPcAxQRDCq8BEggIC5MDgwnXBHsO4wHZCJ8EJQ34DqYB7AmbA/MFigr+At4HcgFfC28FbQClCwoCfwzuBkIEpw4hBrAMfAeTC74PaQWxAu4Luw7qA1gKvg3yBfMIFgUxAv4Fiw2wBCMJpwrwATENmwACDGUC9ATlB4QM7w1CAxIMhQ4/B2ADSw2jAiAOVADxBeoMFwo5A4UPmQAGCMkCFwWoC+AAHw0XD2MFxAmTDLgDLgqKDZkItQQQCkcO2QJLCCgAGgkXAtwDsQkIAdEKiwTnAUcJtQAlCLkB3wo4DsgJpwcvA94PCgDOB/YFYwtYB6oIoQ3PCgIPpwUVAXgJOQaWAUgLqQ8GBsIJDAxQB9cPkwEcCM4GnwpTDPAF1Q3FCMAPowcnCSQCEgRWDuoAWAY0Dw8H8QKADwkBbQXpDBQL1QR/DZoKGQ7KB50MTw7BCBgH2Q+oDOkEDA/1A3cABA1fAW0LiAaIDAQOrwPEDtwCQwR6BmcAlgMbCRoHeg+CCpkC8QcoBKwINQEwBeYDwwh/C14Ehw1AAg8EuQkMAHAGIwR1AR4MfAYRC3UIWg1ICc8BMwTGCrAHugsRCdEBBwdwDzcDcQaTAAYF/AI+BjcAngp8BToDYAtcB20MngaPCPsOTwSUCeIB2QTjCT4BDgnPD00MyQlrDkUCPg2zA/YERg4JDQQAZAzpDpIKHQ3LAsYObACoBScPRQeFC2kD4wzDCqQNAgXdDk8ANgeaAggFRAx8Dg0AMg1iBoED2g7GCSIBLwyOCLEOowtTCWoP3gMFDLQNIQFnCSkCPQoNA1YFlwpqAnEOZwjtC6AGUA26CpQF/QGXB6wE7wsPCIQArgvyCKEF/AnIBoACqwebAZkJsAbVCrwM5ghLAYIOxwdlCT0CPQcjA9gJsgvlA7UPZAoHCPUFjAnvBEkClg3kBzAEAgY6CooEmAIbB2cB+gzfB1kCowaDCE0O2QU2Db0P5gAbDJYH0AWUAHkPuALoBz8AzAMDDg0LRQHcBfkJFA+pBmsBNgNiD4cEmQuzDeUFVQ6PBAIIBgK9A2sKSwXIAQsOngV1D54ITQHdDcsFiwzTACIDcwt9AdMPEwxJCt4AGA6pDMMB5w8fC8INkAV6CrIE2wk6D6AD4QsaAHsEIgfRCEQOcANfDXwKGQRyC/8FDg/HDFYIaAZVD/wMaQLrA60MrAcyCzgNBwFVCMcDlgBOChgD1QsGDnYG9A9ADF0EWwvAAH0KdAy5BCoICwJWCVUHYw5UDdcGqAMyCEQFqwb7CisDJAiKBq4A3QgUAwoPlQBCDJIBTQW3B7wOiAkNAjsL2gRiAVEJCQcEAjsOfgmQBIUCDAq9AGQDxwhXC4oFlgmODgMCHgmFBrkKog80DJsIIw8TAd0EtQlhAHkI2Qa6DqIDSgaRAsoO4gbpCiAPLQRbBT8CPQkqC3sA5A6TAuMIhA4rBS4N/glRBKwMRQgDBgIO0whLC60CjwrsDK4DSQ+nBtYN+gsPBb4MigjkACMLKQcrDBUFuQ01B4oB4g1lAO4EfwOvBRsOpgItBTcH7QEWBhoNUQehCzsDUw1wAnkJuAcDDQgJ+gANDI4DNgDdDJsK4QdHD5sEJA2pCV8MpgSSAIsLLwIkD04HpwFkC44COwcVBP4PewYuASoFUwieAAgKugIvCCEA6A9aA2sFzQ16AXcPBAmvChgE9Q9jBo4KWwguDxIKfgwwAIkJfg5VBP0KQgk8Am0O0gWsCvoEFQwjAMcPbwRFCr4FyQ3OCI0GtAERDB0BQwbzAmsHpQGyDyAHaAkJBqkDtgpyDhIFWQ1XCkwAfAxBCZQNcAemCycNqgX5DiYEzgowBkQKqQdnDLkDLQa2AlMAdgwRCBID8gtJDSQBvAYhBMgHegtDA5QMgQCvD9QDYQjJADsPiQG/DaQFEAsHA0UO2QdCAscE/A+jCdEDqw3VCH8OoguYBW4KSgPsDXkMAwC4CKwGTgFOCQAPSwPBBUYCPARkD/QCMQkTAoML+AZuDZ4BmQ5SAqAJyw5NCMcLWA6WBc4J4QFjBEwHkALgCsIP2AGiDTsG6gjYB5UFbAqzDAsHMAl8C4wHSgKkCLQGPAGeDHAJcAvsAh0OWgcaBX4KKwAHBLAIwQwpATEIvARWD8ILHQPIDE0EagY4CHYLlw42CmIAxAa2BOANwwB3CTQDeAj1C3AE0QbUAOAEVApdBzMBfA0YDwkJfQ4dBckMvAhxBTcKGQH3Du4Ctg1VAaoEFg5iA5UPZQT2CeAO9gscBWsPbgAeB88FzgDLC1AC2AyoBjIP7wEqDpQGLQt8As8JeQXbB7EPpACDCt8NLAHrBqIIOgxMDrgKLAj0BbUMPw8zBV8AIw4CC3gNMAKPD1UDkgTHCugFNACNC9IJsQCSA6IOoQISDcYEHQuABrELiwIACioGwgimAFsNmgPCAYkHfwoBBHMOEw0RCoAIjQ92A40J8wdBBeUJ2QPoDnIHDAH0DSECHAnsCzsFqQK2DHME+gGLBXwDmgHUD+8DXQJzB9oKXwY5CZcDpQg5DEUGPwn0DPQHxAL7Bs4D2A1UBvsH/QveBnoJoQcOAAYJRQ8ECBoM1gGZDNUGJAvtBekN+AiKAh8MIwguA+YEkAEPBjgLvgBkDcACBAxmAM4FPw3kCx0E1grfBp4D3A6YB8cJjA8zC1INVQmRByoMzQlaCwEB2w3aAsYPOgEmBcUHQgC0DtcBZgvMD2oMcAg6AnYPaQFgCuwDowHvD30MFQMpBcgAUA5cBbcO1wJICBsBzQtQBB8PAQa4AdwKqw5BDJ0H6A3LBMUKbAaSD1gIhQoWA88IUwapDnQB7wyzCB8AswU+AyUH0gB5DjMGOQAgBf8OkgiRBCUKQwcWDU8LQA4QAxYKiQUKBOUAtAmjBAsN6golBaAMXw4FBhoKOAT5DWkKZQc1A2AJLgA1CvEE5A+CCfcGxAAFCoEN6QYLAP8IygP/AQcPnQg2AX4EsA3JAQMF8A9IAOoJ0QRRC2sCyg14CmsMegi/AkoKLATrDHgCdQZdDZEBqgzHBU8C3wlEBM8G5wvEDQsJZwaJDn4BVAdBAxIJ7QBqCOQCpwsOB9AB6QWDDQ8LOwQQB5gNYguyAyICTwxaDhMFiwgGBNUPsQUqDQ0KKAdFA7cMpwnHBogL4wePDOMCvA0nCBEGEw8DB4EEZAGQDSQFUA+EC0oIlA6ACVwD5geeC/MD+g64ANQImA8WAdQH5wKODBkLogX9CaANcwbNDt8E+AxoAL4IXQ8nDBABNAh9D44FsAGiBx8ODAYoCE4DHAv5Ad4LlQnWAmsL0ACDBcMLbw5UAqcDGg/uALsJHwfEC8kDogBiCX4DvQviD0sJxQauAU8D9QYyAQsLhgWZDxsAVAl7B28NIgZyArIKgAQiDwkAKQirAkEPcQCGCzgCdge4CdENfAS9ApsJ4gRWAsELiAO5DEkJ9ACuChcNVgBlD50G/Q0gAbwHIg54BKQPFwkFAcYHlArhBfgNFwR2BcABbQ9fCjsN5QH5B/gFVwAWCzwN8gn/DZcEjAwcAmMKogZlDggDeAu/BGYMkQ0RB1EKQwVhDQQEPAyWCDYEdAqcD3MDGQYXC48HYQ5/BlwN+QiyDlUG3QJ0D/0DRgW+CZ8HpAP8BOYM4wVxCnEIfwJJBhMLNgXyDNwILAJQC2QOugh6DFYHWAWvDr8K5QI3DgkEHQjJBXIAAAnyDggIEwRgDCMFIwEECgEIWgHtCEwD2gFmDm8JKwezAT0GJA6dBQ8Bpwz2AfwOrwDpC7YDkwqdALcEMAqYC+wGjQjMDnEBlgzLCg0JTAJRD5gDSwBKDHUN9ANZDywAWANoDZkH2AAnBrQCWgRdAdsI2Qy7BGQHaQxXAp4P4gsMAwcGwgAJDnQCpggCDb8PtANIDtMFXg/aC34G9QBAC9sP8wn9AvEL9wcvCbsGGwpKBXQIqQGhD78H9AERDhQASg0BAj4LUQbhAqYOmABqB6QLrgakDnwJSgdwAV0IJQx5Bk0K7ATND+MKwQkDD8wLdwarAB4K2w55AWQJDQWBCpIHDw0uC4EJBAf6ChAGPgItBx4LeQDRCaQEhAiJAyMNrwQaCIMAtQ2YBJoOnwNUDKUCMQ6lCXIFWgxcCRkIwwV7A3EJpwSPDQkIkQUmDMwJkwRMAfQKHwUlA9QN3AmgBNgOjwEWCbcDuwwTALQHdQN9DY8CkQhuBVgLAQedA/EN6AHKBOAPUwGMBOUOUACdCTAMGwX2B8IMnALDDWYK5wUjAsUOYQswB9wBogoYAOsPdAdiBAEN2AYCA04LRgStD3IMEwd6Dm8AXQrnA/YPdgL9DAgOwQcWAsQPEgazC0ECYAdJC8cNbQIABzEF8A1YCfgKuQ/4AxENLQBKDyIM2wDnCIkG4gJPCFIMKANYDWgEKA/vAgUOnQHqBoEPQAAdDEMJgQa6A64JowViDR4I3gW7C08B1Ap2AAUPPAfrAFIKhwGPC7ACzQi4DMEBBgerCAoGtQMQCQYMKQqOABsI0gP2DGkA/AV8CDAPlAsHAqkE8QAIBogHqQroAhsGAwgzCusOpAydCmoOqQUGChcIvQZsATgJ2QoMBPoJdQU5CFYDNQ4AAeQMYQ/DAocLKgQ7CWcC8w2hCLEDgA1iAs0MOAY/CHEEGQ+TBkgFYA50CxIBqwpTD90AkAZsA0YN6g5wBZMJpw9uBGoKKgEdCW0G4g5iCEgM2wGfDrcIVw1tBDICegXQAxEAPgfsAeAL1QDuDbcLnwVGB4YOAQxQAXQNSAeoCmkEdwhlAbUHPw78AFkK7w4OBYYGDwrlBA8J0w5GA8UN2gnXAN4KTQN9CXYExg31AkwFogyTDtAEywiXAaQKqALtByQMBQNRDQAExQy0CmEDzw3jBJ4JxAMeAUcL/g1xB6sLYwlsDQ0Ehg9QBfcIwQPfD/YAwgLgCMQETQtVAsoPqwVGDOIKjgSxBmUMdwM5B/ALsQG6DxQMjwWUBygL8gHKBWcNwAeEDx4AQQgZDB0HTAr+BwgCGwsvB3UMWgalDcYA1gajDogFrQdJAGACJgcfCowA8QZdDMMPeAayCX8BTw96Au4FRgrwB9QCQwv4AaYMVwiFDYsGBg+UAyQJuwAUBw8D1g7KCRkCcQ+VCIkAjA08AwUITgBoDkYBuATdD+wIwAPFC3MC1AwfBiUCtQ6RACkEdgkpDgAAAgRnD+sEmgttCdQB6AolDtQJ+Q8XDK4FKg/tCnsCQAVvCEADzgweBcYIQQ6XAIcMwg7/BtUJHgaWBLUKEABwDGwFWw5TCu4MyQg1AA0GFQ1FBfkK6gUhCVYLSARvCt8CUAwHCr4GhgxtAS8FMwfFCQ4O8AT1CJcLyw8kBgQDygvhCcoBqAj6AjYPVgRsCN4CRAa9BLYIoAH/A9oHNA7hALcK4Q51AKUHdAMHC5wG2ARSAfEDEg6tAC8PbgOAB+QJhQF0BkwEEQIKDvwDaAsmCDEBzwNpDhICLQ/gBkEN+gUtCJkDOgCHDmAInArODuIDQQHdCi0D2waDAWoNVAgLBZAOhgcmCykNlwYCAdIMjAu/ACsNHgOBDpsLFQYoCUANUwRMBrQLAQruD7UBTw1oCPMLjQq7ByAMEwluCzsCig9tCFUNzgvrB7EKuAa7D7IC0A23CVcMsgc6BdwAWwm6AVgPiA1BC7gF8AJ2DYoAYAZODMQHDQ/LDIkEmQo1ApAMcgaGA3AAeAViClkO6ARuBxAPZgnCBloKFQDGDFsDmQF3BxMOQwKwBUsMSQSfCYcCfA/WBRwDpAHnBOsNzQUbBJYKAAN9AMcOIgUYATwJ5QsBBfAGPQCgChcDHg55C2MHCgUmCS4CugccDJQELAmzDwkKDgK5BT4ApAmLB1oP6ABFCZsN3A8TCOQBOgkZA4cKbgHyAzMMWAJCCMEEyA55CjYMTwm7A1kI4gA4B5gOUQWFANoIIA3xDhcHlwiDDDQBbg6eB9oFwAmJAm0NsAPLB40BjQ45BPcPkwicDP4D0Q7sALMKPwR/D+IJsgFPB2MD/gSxDb0I9wv2DVIDxAXmCqIEZgKAC9gDkgzdBpQP3QVODfwHQg7FBX4P1wmMBoECTgVDALYO7QxcCqoNSQNZCwoHOwo6BPMKzAJRANMJpAaSC4YEqg+uDOcGNgssD6wFwAzrClIJYQY0AtgFLQrpAi8N6AaCDHQAhwYvDlIL2wy2APUKrAI0BPwGnAGqDjwIPgzmBugJUgUrDqcAAQtHAu4IGAWfAG8LrQOBARwN7weaD+4K7QbcBAICBAYfCYkMGwLTDRwBDgbaDO0PgANzDTMCLQkmAWoDNQgXAAoKHQJJCFQD+QA9DKkNJwEuCF4LsgXXCFcDoQ5JBZ8C1gitBQsIVw5BBvMPfgs3CecM1QMlAIMOewHICOsCzwdnBFEMwQ5IAyQKVwe4DfQILwscBDkByggKA+MLMw/yBwgAvA/eBCsIyQ5fCYMHyQQaC4QFDggMDlYKIwwEBZoNKwSVBjUNTg8nBWgHBQvWAzoOAgC4D+4BKQsUCCIKHg0vAWwPBgMZCosBiAiCAFUFggI/CskHLA3sBW8PPwuoDboJBgE0BqwLQA83Ai4GXABoBWIOowzmBecN7wDLCT0EzQr7ApsGoAvGA14ChApmAa0IHQ9zABQEGAZMD2oBBQnsDmcLpQBbCgcJngJ7D0AJMgXDB+sJjQReDVQBowPJC7UGQAR3CywHugQ6DXsKXg6lBp8P9QRNAokK+gNjADgFCAciDW4IdgGaBFcJOwzRD30HrwKHCb8DoQo0B2wCZw66BWsN+gjBABQNjAUtDDkO9gKfDA0H3wtoAl4HIguHBUsCnAeqA+AF6g10BGEBmAYuDGsD0QytBhYPaQf3BI8OhQmfDRYAdwygDvgCpAfpA4UMugCQCwIJuQZbDEwIuA4YArwDwgoUDuoHfg0aA3IESAoKDLcBOwhmD6gE4QyYCGkLvwERD2gKLgduDyoAWwZkBCwKzQFaCawNmghQAz0O3QnrC3QO0wGYDLMHOQp3DS0Cww7+CKAA0QLECqkIswB+AukHgAU+CesBJgYADFsBlwkWCDMD4w44AdcNRwO2CyYK6Q9nBdsCoQYDATkLXghRAfQONwacDUoAtQtLBhoBpQOTBzcFtwJ6BIUIsAlqC/UHbA6TBckPfwQwARkN0wZkAOoEuQiCBv8KVQD2DvgEEgvrBfAD2Qu0BcANTAxPBqwPvAptAw8PLAtfCGgP2wQaDtsFRw13BOkJZgVNBx8BLAbECE0AkQslD/AJzAXVDO8GpgPwChAFigcgAygK+A80DawJWQyIDiUBcA1xA0QCBQ3KAHoDuwpQBrgLnAlOBLYPcQzyAjUPIgSQCSwDawhCASAKggflD38JDgGRA0EKawSaDF4B/QZFBMwA4AnOAgYLBQJhBxgMlAJfDyAJcQ1HBOENJAffDM8EGgIHDhIAgA6/CHEC/gxeCZwO8QEVCFkEPABABvYKbAfYC/kFow/kBioJNwyVByAA0A7QAh8IqgFzCjoH8wDUC6AF0AzNBiwOMwAODSYCrgQ+CM8O3gF1Bw8Oowj0C7oNvAW9DLoGsQjQDw0ByAppCAcAlwzGAg4L0gG2CYID1wcpCRAE+Qs0BSsKsA/fACcEYwyNBTAL9AYLDxsD8Aj1AVQO0gSYCoIBWwQBD5cCiQjwDD4FSgu7DaUFYQlFDdIHxgGWD3kCvwtiBXgDIAvyDbYGzwxCBaoJRwD3BaQCNAp9A9UOMgDqC+EDhQUADl0GzAQ8CrIGkA9XBYsO0QArC8EPrwbTAv8HogEdBq8L1AZ2CKkAlQ1OAv8J3g2ZBeMD2QlbAJ8I5Q0xC+8FZg0fBDgKjgEWB4sD5w5TAq0EIQ7KCtAIWARdCVcPEAgABkoBXgqzAtELSw/aAwML7A+fAQMJ1QeVBI4NHQr9BxMDaAz+DowB+gehA64I/wsTBi0NfAF3CuYNbAswDYoDkQknDscCYA80CQkFugz/ALkLQw/WB94MIQNHBzkCawk/AaoLZgaDDxgJ6AvWAOEGHAplA0cGvABZB4YNmAFHDIoJJg8IBLQI8gA/BjoI9wzTBBIHLg7YCncCbwbVATEP2gDpCBEEwAtMDZAAlQo2AngHMAP9BJwIsgCDBBUHng49ATwFhgoLBBYMvgePA4IInwZ4AeUKGgbeDgcMXgXqD2cHHA4fA38Akw11BDYIvwz6D2gBSQxwDlML4ALLBp4EegDiDDIHpQ4nC54N/wJAAXUJLAzpAJIFaQ+OCzYJtAzlBjQLFQKECeQFPA7tBMMMFQ8OCjYOQgZGDzUJDwLSCj0I4Ax+B9kBLwZ4ANIPdgpqBLcNiAK0BPsAPgrNA0EACQvCBL0J0webBecJqgIAC/ME5weGCe0DtgX3CZUO6AhGCw4DuwX+AbEEWwdVCvUOIwa5Aj0N9gN7CIYADAW+AzIOcwWaB70O6gJJB00J6AM4AEQI/AEMC3IDbwzXBZMPXASHAPcNRAubDo4JJg3FAlYMkAeOD6sJQAiCDZEG6AxRCB4CPwy5DssBDQ2KDgEAKwbMDScCPQ9ZAP8MeQO+AdYPwgcxCigOWQlrAA8MJQQiCPIKwwYCCsENYgffDqcCUApEAG4MfQTMCigB/Q9MC7cFRQxhBE0NvQdgACMKgwJDDF4G9ghkAksE/gaUAaYFLgkGAFkGvgsyA50OvAFMCcAFRA+DA1IGVQsyBFIHjAMUCf4LZgQZB+8KMAiADG4GzQRDDQsBYgxoA64P1AUqAiYOHACdDyoD6gEQDKYJpgbbC04IiQ+7AaMNhghlBowCyw0xB5IJVgEJDwUF2Q1CB5gJXgMcD4EFjQ3QClII8w48CwMEOQ3fAVMFfwc6CxoEmQ3+AL0KfwisAEYJKQwpD4sKSAGBCGkNrgIuBY8JQw7BCoYCuwgsBcYGYwh7De8J0wtdBfEIjQyhBN8FEQGEDfsBVAVEA6IJFAXKDMgD5gn9AE0PKQNpBpAKwAjbA7AL+AAHDeIHKgpeAIcD1gzhBDcB/A3sB08KoQyPALcPogLuCfkG1ARWDcgPdAXgAY4GyAJdDsYFJwqIDzsB3AcZAO4D+gZID4oL9wH8Cs8AyARTA40HhgGsDhgIJQvmDz4E5QhcDpYGlguFB1oAlg7QC1oI1gQ3C9wMmwKRDswBJQbOD/kErQELDLMGcw9bAnkH7QkLA9UF1A5gBGoJTgYACGwMdg4AAoEH+QJlCp0NDAilBF4MtADkA9IGyAs=';
 
+  // 8x8 glyphs for the ASCII ramp, lightest first (copy of spec/ascii-font.json)
+  var ASCII_CHARS = " .:-=+*#%@";
+  var ASCII_GLYPHS = [[0,0,0,0,0,0,0,0],[0,0,0,0,0,24,24,0],[0,24,24,0,0,24,24,0],[0,0,0,126,126,0,0,0],[0,0,255,0,0,255,0,0],[0,24,24,255,255,24,24,0],[0,153,90,60,255,60,90,153],[102,102,255,102,102,255,102,102],[227,231,238,60,60,119,231,199],[60,126,219,223,223,222,112,62]];
+
   var DEFAULTS = {
     algorithm: 'floyd-steinberg',
     strength: 1,
@@ -132,7 +136,8 @@
     colorMode: 'luminance',
     palette: '1-bit',
     adaptive: 0,
-    sharpen: 0
+    sharpen: 0,
+    ascii: false
   };
 
   // ---------------------------------------------------------------- helpers
@@ -181,7 +186,7 @@
     return null;
   }
 
-  function normalizeSettings(s) {
+  function normalizeSettings(s, nested) {
     s = s || {};
     var look = typeof s.look === 'string' ? findLook(s.look) : null;
     if (look) s = Object.assign({}, look.recipe, s); // the look is the base, explicit keys win
@@ -198,11 +203,16 @@
     o.saturation = clamp(num(s.saturation, 0), -100, 100);
     o.gamma = clamp(num(s.gamma, 1), 0.1, 5);
     o.invert = bool(s.invert, false);
-    o.colorMode = s.colorMode === 'rgb' ? 'rgb' : 'luminance';
+    o.colorMode = s.colorMode === 'rgb' || s.colorMode === 'original' ? s.colorMode : 'luminance';
     o.palette = s.palette !== undefined ? s.palette : DEFAULTS.palette;
     var ad = clamp(Math.trunc(num(s.adaptive, 0)), 0, 256);
     o.adaptive = ad < 2 ? 0 : ad;
     o.sharpen = clamp(num(s.sharpen, 0), 0, 100);
+    o.ascii = bool(s.ascii, false);
+    // layered recipes: at most 8 further passes, never nested (spec §11)
+    o.then = nested || !Array.isArray(s.then) ? [] : s.then.slice(0, 8)
+      .filter(function (p) { return p && typeof p === 'object' && !Array.isArray(p); })
+      .map(function (p) { return normalizeSettings(p, true); });
     return o;
   }
 
@@ -593,54 +603,114 @@
 
   // ---------------------------------------------------------------- public API
 
+  function runAlgorithm(work, w2, h2, C, pv, k, s, idx) {
+    if (KERNELS[s.algorithm]) errorDiffuse(work, w2, h2, C, pv, k, KERNELS[s.algorithm], s.serpentine, s.strength, idx);
+    else if (s.algorithm === 'riemersma') riemersma(work, w2, h2, C, pv, k, s.strength, idx);
+    else if (s.algorithm === 'dot-diffusion') dotDiffuse(work, w2, h2, C, pv, k, s.strength, idx);
+    else if (s.algorithm === 'knoll-8') knoll(work, w2, h2, C, pv, k, s.strength, idx);
+    else thresholdDither(work, w2, h2, C, pv, k, s, idx);
+  }
+
+  function round255(v) { return Math.floor(v + 0.5); }
+
+  /** One pass of the pipeline over RGBA pixels, with normalized settings `s`. */
+  function onePass(image, s) {
+    var w = image.width, h = image.height, src = image.data;
+    var sc = s.scale, cell = s.ascii ? 8 * sc : sc;
+    var ds = downscale(src, w, h, cell);
+    var buf = ds.buf, w2 = ds.w, h2 = ds.h, n = w2 * h2, i, c;
+    adjust(buf, s, w2, h2);
+
+    var original = s.colorMode === 'original';
+    var pal = original ? [] : s.adaptive >= 2 ? medianCut(buf, n, s.adaptive) : resolvePalette(s.palette);
+    var k = pal.length, idx = new Uint16Array(n), out = new Uint8ClampedArray(w * h * 4), text = null;
+    var pv, work, x, y, j;
+
+    if (s.ascii) { // spec §10: dither cell luminance against 10 glyph levels
+      pv = new Float64Array(10);
+      for (i = 0; i < 10; i++) pv[i] = 255 * i / 9;
+      work = new Float64Array(n);
+      for (i = 0; i < n; i++) work[i] = lum(buf[i * 3], buf[i * 3 + 1], buf[i * 3 + 2]);
+      runAlgorithm(work, w2, h2, 1, pv, 10, s, idx);
+      var lums = pal.map(function (p) { return lum(p[0], p[1], p[2]); }), lo = 0, hi = 0;
+      for (i = 1; i < k; i++) { if (lums[i] < lums[lo]) lo = i; if (lums[i] > lums[hi]) hi = i; }
+      var bg = original ? [0, 0, 0] : pal[lo], fg = new Uint8Array(n * 3), prgb = new Float64Array(k * 3);
+      for (i = 0; i < k * 3; i++) prgb[i] = pal[(i - (i % 3)) / 3][i % 3];
+      for (i = 0; i < n; i++) {
+        var f = original ? [round255(buf[i * 3]), round255(buf[i * 3 + 1]), round255(buf[i * 3 + 2])]
+          : s.colorMode === 'rgb' ? pal[nearest(buf, i * 3, prgb, k, 3)] : pal[hi];
+        fg[i * 3] = f[0]; fg[i * 3 + 1] = f[1]; fg[i * 3 + 2] = f[2];
+      }
+      for (y = 0; y < h; y++) {
+        var cy = Math.floor(y / cell), gy = Math.floor((y % cell) / sc);
+        for (x = 0; x < w; x++) {
+          var ci = cy * w2 + Math.floor(x / cell), gx = Math.floor((x % cell) / sc);
+          var on = (ASCII_GLYPHS[idx[ci]][gy] >> (7 - gx)) & 1;
+          j = (y * w + x) * 4;
+          if (on) { out[j] = fg[ci * 3]; out[j + 1] = fg[ci * 3 + 1]; out[j + 2] = fg[ci * 3 + 2]; }
+          else { out[j] = bg[0]; out[j + 1] = bg[1]; out[j + 2] = bg[2]; }
+          out[j + 3] = src[j + 3];
+        }
+      }
+      var lines = [];
+      for (y = 0; y < h2; y++) {
+        var line = '';
+        for (x = 0; x < w2; x++) line += ASCII_CHARS[idx[y * w2 + x]];
+        lines.push(line);
+      }
+      text = lines.join('\n');
+    } else if (original) { // spec §9: pixelate in the image's own colors
+      for (y = 0; y < h; y++) {
+        var r0 = Math.floor(y / sc) * w2;
+        for (x = 0; x < w; x++) {
+          var b0 = (r0 + Math.floor(x / sc)) * 3;
+          j = (y * w + x) * 4;
+          out[j] = round255(buf[b0]); out[j + 1] = round255(buf[b0 + 1]); out[j + 2] = round255(buf[b0 + 2]); out[j + 3] = src[j + 3];
+        }
+      }
+    } else {
+      var C;
+      if (s.colorMode === 'luminance') {
+        C = 1;
+        pv = new Float64Array(k);
+        for (i = 0; i < k; i++) pv[i] = lum(pal[i][0], pal[i][1], pal[i][2]);
+        work = new Float64Array(n);
+        for (i = 0; i < n; i++) work[i] = lum(buf[i * 3], buf[i * 3 + 1], buf[i * 3 + 2]);
+      } else {
+        C = 3;
+        pv = new Float64Array(k * 3);
+        for (i = 0; i < k; i++) { pv[i * 3] = pal[i][0]; pv[i * 3 + 1] = pal[i][1]; pv[i * 3 + 2] = pal[i][2]; }
+        work = buf;
+      }
+      runAlgorithm(work, w2, h2, C, pv, k, s, idx);
+      for (y = 0; y < h; y++) {
+        var row = Math.floor(y / sc) * w2;
+        for (x = 0; x < w; x++) {
+          var p = pal[idx[row + Math.floor(x / sc)]];
+          j = (y * w + x) * 4;
+          out[j] = p[0]; out[j + 1] = p[1]; out[j + 2] = p[2]; out[j + 3] = src[j + 3];
+        }
+      }
+    }
+    return { data: out, width: w, height: h, palette: pal.map(toHex), text: text };
+  }
+
   /**
    * Dither an image.
    * @param {{data: Uint8ClampedArray|Uint8Array, width: number, height: number}} image RGBA pixels (ImageData works)
    * @param {object} options recipe, see spec/ALGORITHMS.md
-   * @returns {{data: Uint8ClampedArray, width: number, height: number, palette: string[], settings: object, ms: number}}
+   * @returns {{data: Uint8ClampedArray, width: number, height: number, palette: string[], text: ?string, settings: object, ms: number}}
    */
   function dither(image, options) {
     var t0 = (typeof performance !== 'undefined' ? performance : Date).now();
     var s = normalizeSettings(options);
     var w = image.width, h = image.height, src = image.data;
     if (!w || !h || !src || src.length < w * h * 4) throw new Error('OpenDither: expected RGBA image data');
-
-    var ds = downscale(src, w, h, s.scale);
-    var buf = ds.buf, w2 = ds.w, h2 = ds.h, n = w2 * h2;
-    adjust(buf, s, w2, h2);
-
-    var pal = s.adaptive >= 2 ? medianCut(buf, n, s.adaptive) : resolvePalette(s.palette);
-    var k = pal.length, C, pv, work;
-    if (s.colorMode === 'luminance') {
-      C = 1;
-      pv = new Float64Array(k);
-      for (var i = 0; i < k; i++) pv[i] = lum(pal[i][0], pal[i][1], pal[i][2]);
-      work = new Float64Array(n);
-      for (i = 0; i < n; i++) work[i] = lum(buf[i * 3], buf[i * 3 + 1], buf[i * 3 + 2]);
-    } else {
-      C = 3;
-      pv = new Float64Array(k * 3);
-      for (i = 0; i < k; i++) { pv[i * 3] = pal[i][0]; pv[i * 3 + 1] = pal[i][1]; pv[i * 3 + 2] = pal[i][2]; }
-      work = buf;
-    }
-
-    var idx = new Uint16Array(n);
-    if (KERNELS[s.algorithm]) errorDiffuse(work, w2, h2, C, pv, k, KERNELS[s.algorithm], s.serpentine, s.strength, idx);
-    else if (s.algorithm === 'riemersma') riemersma(work, w2, h2, C, pv, k, s.strength, idx);
-    else if (s.algorithm === 'dot-diffusion') dotDiffuse(work, w2, h2, C, pv, k, s.strength, idx);
-    else if (s.algorithm === 'knoll-8') knoll(work, w2, h2, C, pv, k, s.strength, idx);
-    else thresholdDither(work, w2, h2, C, pv, k, s, idx);
-
-    var out = new Uint8ClampedArray(w * h * 4), sc = s.scale;
-    for (var y = 0; y < h; y++) {
-      var row = Math.floor(y / sc) * w2;
-      for (var x = 0; x < w; x++) {
-        var p = pal[idx[row + Math.floor(x / sc)]], j = (y * w + x) * 4;
-        out[j] = p[0]; out[j + 1] = p[1]; out[j + 2] = p[2]; out[j + 3] = src[j + 3];
-      }
-    }
-    var t1 = (typeof performance !== 'undefined' ? performance : Date).now();
-    return { data: out, width: w, height: h, palette: pal.map(toHex), settings: s, ms: t1 - t0 };
+    var res = onePass(image, s);
+    for (var i = 0; i < s.then.length; i++) res = onePass(res, s.then[i]); // spec §11
+    res.settings = s;
+    res.ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
+    return res;
   }
 
   /** Browser helper: dither an <img>, <canvas>, ImageBitmap or <video> frame, returns a new canvas. */
@@ -672,6 +742,8 @@
     algorithms: ALGORITHMS,
     palettes: PALETTES,
     looks: LOOKS,
+    asciiChars: ASCII_CHARS,
+    asciiGlyphs: ASCII_GLYPHS,
     kernels: KERNELS,
     defaults: DEFAULTS
   };

@@ -103,9 +103,14 @@ DEFAULTS = {
     "palette": "1-bit",
     "adaptive": 0,
     "sharpen": 0.0,
+    "ascii": False,
 }
 
 _MASK = 0xFFFFFFFF
+# 8x8 glyphs for the ASCII ramp, lightest first (copy of spec/ascii-font.json)
+ASCII_CHARS = ' .:-=+*#%@'
+ASCII_GLYPHS = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 24, 24, 0], [0, 24, 24, 0, 0, 24, 24, 0], [0, 0, 0, 126, 126, 0, 0, 0], [0, 0, 255, 0, 0, 255, 0, 0], [0, 24, 24, 255, 255, 24, 24, 0], [0, 153, 90, 60, 255, 60, 90, 153], [102, 102, 255, 102, 102, 255, 102, 102], [227, 231, 238, 60, 60, 119, 231, 199], [60, 126, 219, 223, 223, 222, 112, 62]]
+MAX_PASSES = 8
 MAX_PALETTE = 256
 
 
@@ -164,7 +169,7 @@ def resolve_palette(p):
     return [parse_color(c) for c in p]
 
 
-def normalize_settings(s=None, **kw):
+def normalize_settings(s=None, _nested=False, **kw):
     s = dict(s or {})
     s.update(kw)
     look = find_look(s["look"]) if isinstance(s.get("look"), str) else None
@@ -182,11 +187,17 @@ def normalize_settings(s=None, **kw):
     o["saturation"] = _clamp(_num(s.get("saturation"), 0.0), -100.0, 100.0)
     o["gamma"] = _clamp(_num(s.get("gamma"), 1.0), 0.1, 5.0)
     o["invert"] = _bool(s.get("invert"), False)
-    o["colorMode"] = "rgb" if s.get("colorMode", s.get("color_mode")) == "rgb" else "luminance"
+    mode = s.get("colorMode", s.get("color_mode"))
+    o["colorMode"] = mode if mode in ("rgb", "original") else "luminance"
     o["palette"] = s["palette"] if s.get("palette") is not None else DEFAULTS["palette"]
     ad = int(_clamp(math.trunc(_num(s.get("adaptive"), 0)), 0, 256))
     o["adaptive"] = 0 if ad < 2 else ad
     o["sharpen"] = _clamp(_num(s.get("sharpen"), 0.0), 0.0, 100.0)
+    o["ascii"] = _bool(s.get("ascii"), False)
+    # layered recipes: at most MAX_PASSES further passes, never nested (spec §11)
+    then = s.get("then")
+    o["then"] = [] if _nested or not isinstance(then, list) else [
+        normalize_settings(p, _nested=True) for p in then[:MAX_PASSES] if isinstance(p, dict)]
     return o
 
 
@@ -530,6 +541,7 @@ class DitherResult:
     settings: dict               # normalized recipe
     ms: float = 0.0
     engine: str = field(default=ENGINE)
+    text: str | None = None      # ASCII art text when the last pass used ascii
 
     @property
     def width(self):
@@ -544,6 +556,12 @@ class DitherResult:
         return Image.fromarray(self.image, "RGBA")
 
     def save(self, path, scale=1, **kw):
+        if str(path).lower().endswith(".txt"):  # ASCII art as text
+            if self.text is None:
+                raise ValueError("only ASCII recipes (ascii: true) can be saved as .txt")
+            from pathlib import Path
+            Path(path).write_text(self.text + "\n", encoding="utf-8")
+            return path
         img = self.to_pil()
         if scale and scale > 1:
             from PIL import Image
@@ -554,6 +572,94 @@ class DitherResult:
         return path
 
 
+def _run_algorithm(work, pv2, s):
+    """Dither `work` (h, w, C) against palette values `pv2` (k, C); returns indices (h, w)."""
+    h2, w2, C = work.shape
+    k = pv2.shape[0]
+    algo = s["algorithm"]
+    if algo in KERNELS:
+        return diffuse(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
+                       np.ascontiguousarray(pv2).reshape(-1), KERNELS[algo], s["serpentine"],
+                       s["strength"]).reshape(h2, w2)
+    if algo == "riemersma":
+        return riemersma(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
+                         np.ascontiguousarray(pv2).reshape(-1), s["strength"]).reshape(h2, w2)
+    if algo == "dot-diffusion":
+        return _dot_diffuse(np.array(work, dtype=np.float64), pv2, s["strength"])
+    if algo == "knoll-8":
+        return _knoll(np.asarray(work, dtype=np.float64), pv2, s["strength"])
+    if algo == "threshold":
+        return _nearest(work, pv2)
+    spread = _spread(pv2.reshape(-1).tolist(), k, C)
+    if algo == "rgb-noise":  # one independent threshold map per channel (spec §8)
+        t = np.stack([_hash_noise((s["seed"] + c) & _MASK, h2, w2) for c in range(C)], axis=-1)
+        off = (t - 0.5) * s["strength"] * spread
+    else:
+        off = ((_threshold_map(algo, h2, w2, s["seed"]) - 0.5) * s["strength"] * spread)[:, :, None]
+    return _nearest(work + off, pv2)
+
+
+def _lum(a):
+    return 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
+
+
+def _one_pass(rgba, s):
+    """One pass of the pipeline over (h, w, 4) uint8 pixels. Returns (rgba, palette, text)."""
+    h, w = rgba.shape[:2]
+    sc = s["scale"]
+    cell = 8 * sc if s["ascii"] else sc
+    buf = _adjust(_downscale(rgba, cell), s)
+    h2, w2 = buf.shape[:2]
+    original = s["colorMode"] == "original"
+    if original:
+        pal = []
+    elif s["adaptive"] >= 2:
+        pal = median_cut(buf.reshape(-1, 3), s["adaptive"])
+    else:
+        pal = resolve_palette(s["palette"])
+    pal_f = np.array(pal, dtype=np.float64).reshape(-1, 3)
+    text = None
+    ys, xs = np.arange(h), np.arange(w)
+
+    if s["ascii"]:  # spec §10: dither cell luminance against 10 glyph levels
+        levels = np.array([255 * i / 9 for i in range(10)])[:, None]
+        idx = _run_algorithm(_lum(buf)[:, :, None], levels, s)
+        lums = [0.299 * r + 0.587 * g + 0.114 * b for r, g, b in pal]
+        lo = hi = 0
+        for i in range(1, len(pal)):
+            if lums[i] < lums[lo]:
+                lo = i
+            if lums[i] > lums[hi]:
+                hi = i
+        if original:
+            bg = np.zeros(3, dtype=np.uint8)
+            fg = np.floor(buf + 0.5).astype(np.uint8)
+        else:
+            bg = pal_f[lo].astype(np.uint8)
+            fg = (pal_f[_nearest(buf, pal_f)] if s["colorMode"] == "rgb"
+                  else np.broadcast_to(pal_f[hi], buf.shape)).astype(np.uint8)
+        cy, cx = ys // cell, xs // cell
+        gy, gx = (ys % cell) // sc, (xs % cell) // sc
+        rows = np.array(ASCII_GLYPHS, dtype=np.int64)[idx[cy[:, None], cx[None, :]], gy[:, None]]
+        on = ((rows >> (7 - gx[None, :])) & 1).astype(bool)
+        colors = np.where(on[:, :, None], fg[cy[:, None], cx[None, :]], bg)
+        text = "\n".join("".join(ASCII_CHARS[i] for i in row) for row in idx)
+    else:
+        if original:  # spec §9: pixelate in the image's own colors
+            cells = np.floor(buf + 0.5).astype(np.uint8)
+        else:
+            if s["colorMode"] == "luminance":
+                pv2, work = _lum(pal_f)[:, None], _lum(buf)[:, :, None]
+            else:
+                pv2, work = pal_f, buf
+            cells = np.array(pal, dtype=np.uint8)[_run_algorithm(work, pv2, s)]
+        colors = cells[ys[:, None] // sc, xs[None, :] // sc]
+    out = np.empty((h, w, 4), dtype=np.uint8)
+    out[:, :, :3] = colors
+    out[:, :, 3] = rgba[:, :, 3]
+    return out, [to_hex(c) for c in pal], text
+
+
 def dither(image, settings=None, **kw):
     """Dither an image.
 
@@ -562,52 +668,7 @@ def dither(image, settings=None, **kw):
     """
     t0 = time.perf_counter()
     s = normalize_settings(settings, **kw)
-    rgba = _to_rgba(image)
-    h, w = rgba.shape[:2]
-    sc = s["scale"]
-
-    buf = _adjust(_downscale(rgba, sc), s)
-    h2, w2 = buf.shape[:2]
-
-    pal = median_cut(buf.reshape(-1, 3), s["adaptive"]) if s["adaptive"] >= 2 else resolve_palette(s["palette"])
-    k = len(pal)
-    pal_f = np.array(pal, dtype=np.float64)
-    if s["colorMode"] == "luminance":
-        pv = 0.299 * pal_f[:, 0] + 0.587 * pal_f[:, 1] + 0.114 * pal_f[:, 2]
-        work = (0.299 * buf[:, :, 0] + 0.587 * buf[:, :, 1] + 0.114 * buf[:, :, 2])[:, :, None]
-        pv2 = pv[:, None]
-    else:
-        pv2 = pal_f
-        work = buf
-    C = pv2.shape[1]
-
-    algo = s["algorithm"]
-    if algo in KERNELS:
-        idx = diffuse(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
-                      np.ascontiguousarray(pv2).reshape(-1), KERNELS[algo], s["serpentine"], s["strength"])
-        idx = idx.reshape(h2, w2)
-    elif algo == "riemersma":
-        idx = riemersma(np.ascontiguousarray(work, dtype=np.float64).reshape(-1), w2, h2, C,
-                        np.ascontiguousarray(pv2).reshape(-1), s["strength"]).reshape(h2, w2)
-    elif algo == "dot-diffusion":
-        idx = _dot_diffuse(np.array(work, dtype=np.float64), pv2, s["strength"])
-    elif algo == "knoll-8":
-        idx = _knoll(np.asarray(work, dtype=np.float64), pv2, s["strength"])
-    elif algo == "threshold":
-        idx = _nearest(work, pv2)
-    else:
-        spread = _spread(pv2.reshape(-1).tolist(), k, C)
-        if algo == "rgb-noise":  # one independent threshold map per channel (spec §8)
-            t = np.stack([_hash_noise((s["seed"] + c) & _MASK, h2, w2) for c in range(C)], axis=-1)
-            off = (t - 0.5) * s["strength"] * spread
-        else:
-            off = ((_threshold_map(algo, h2, w2, s["seed"]) - 0.5) * s["strength"] * spread)[:, :, None]
-        idx = _nearest(work + off, pv2)
-
-    colors = np.array(pal, dtype=np.uint8)[idx]
-    if sc > 1:
-        colors = np.repeat(np.repeat(colors, sc, axis=0), sc, axis=1)[:h, :w]
-    out = np.empty((h, w, 4), dtype=np.uint8)
-    out[:, :, :3] = colors
-    out[:, :, 3] = rgba[:, :, 3]
-    return DitherResult(out, [to_hex(c) for c in pal], s, (time.perf_counter() - t0) * 1000.0)
+    out, pal, text = _one_pass(_to_rgba(image), s)
+    for p in s["then"]:  # layered recipes (spec §11)
+        out, pal, text = _one_pass(out, p)
+    return DitherResult(out, pal, s, (time.perf_counter() - t0) * 1000.0, text=text)
