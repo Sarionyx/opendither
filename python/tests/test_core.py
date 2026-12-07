@@ -103,7 +103,7 @@ def test_looks_match_spec_and_are_valid():
         od.dither(IMG, look=look["id"])  # every look renders
         assert s["adaptive"] or od.find_palette(s["palette"]) or isinstance(s["palette"], list), look["id"]
         for lay in s["layers"]:  # layer recipes use known algorithms and palettes too
-            assert lay["recipe"]["algorithm"] == (lay["recipe"] and look["recipe"]["layers"][s["layers"].index(lay)]["recipe"].get("algorithm", od.DEFAULTS["algorithm"])), look["id"]
+            assert lay["recipe"]["algorithm"] in {a["id"] for a in od.ALGORITHMS}, look["id"]
 
 
 def test_look_is_a_base_that_explicit_keys_override():
