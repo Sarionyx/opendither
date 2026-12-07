@@ -64,7 +64,9 @@
     'stevenson-arce': [200, [[2, 0, 32], [-3, 1, 12], [-1, 1, 26], [1, 1, 30], [3, 1, 16], [-2, 2, 12], [0, 2, 26], [2, 2, 12], [-3, 3, 5], [-1, 3, 12], [1, 3, 12], [3, 3, 5]]],
     'fan': [16, [[1, 0, 7], [-2, 1, 1], [-1, 1, 3], [0, 1, 5]]],
     'shiau-fan': [8, [[1, 0, 4], [-3, 1, 1], [-2, 1, 1], [-1, 1, 2]]],
-    'shiau-fan-2': [16, [[1, 0, 8], [-4, 1, 1], [-3, 1, 1], [-2, 1, 2], [-1, 1, 4]]]
+    'shiau-fan-2': [16, [[1, 0, 8], [-4, 1, 1], [-3, 1, 1], [-2, 1, 2], [-1, 1, 4]]],
+    'simple-2d': [2, [[1, 0, 1], [0, 1, 1]]],
+    'horizontal': [1, [[1, 0, 1]]]
   };
 
   var ALGORITHMS = [
@@ -84,6 +86,9 @@
     { id: 'shiau-fan-2', name: 'Shiau–Fan 2', group: 'Error diffusion' },
     { id: 'riemersma', name: 'Riemersma (Hilbert)', group: 'Error diffusion' },
     { id: 'dot-diffusion', name: 'Dot Diffusion (Knuth)', group: 'Error diffusion' },
+    { id: 'simple-2d', name: 'Simple 2D', group: 'Error diffusion' },
+    { id: 'horizontal', name: 'Horizontal (1D)', group: 'Error diffusion' },
+    { id: 'knoll-8', name: 'Knoll Pattern 8×8', group: 'Pattern' },
     { id: 'bayer-2', name: 'Bayer 2×2', group: 'Ordered' },
     { id: 'bayer-4', name: 'Bayer 4×4', group: 'Ordered' },
     { id: 'bayer-8', name: 'Bayer 8×8', group: 'Ordered' },
@@ -94,8 +99,20 @@
     { id: 'lines-v', name: 'Lines Vertical', group: 'Ordered' },
     { id: 'diagonal', name: 'Diagonal Lines', group: 'Ordered' },
     { id: 'blue-noise', name: 'Blue Noise', group: 'Ordered' },
+    { id: 'halftone-16', name: 'Halftone 16×16', group: 'Ordered' },
+    { id: 'diamond-8', name: 'Diamonds', group: 'Ordered' },
+    { id: 'square-8', name: 'Squares', group: 'Ordered' },
+    { id: 'cross-8', name: 'Crosses', group: 'Ordered' },
+    { id: 'grid-8', name: 'Grid', group: 'Ordered' },
+    { id: 'crosshatch-8', name: 'Crosshatch', group: 'Ordered' },
+    { id: 'zigzag-8', name: 'Zigzag', group: 'Ordered' },
+    { id: 'spiral-8', name: 'Spiral', group: 'Ordered' },
+    { id: 'bricks-8', name: 'Bricks', group: 'Ordered' },
+    { id: 'rings', name: 'Rings', group: 'Ordered' },
     { id: 'random', name: 'Random Noise', group: 'Noise' },
-    { id: 'ign', name: 'Interleaved Gradient', group: 'Noise' }
+    { id: 'ign', name: 'Interleaved Gradient', group: 'Noise' },
+    { id: 'triangular', name: 'Triangular Noise', group: 'Noise' },
+    { id: 'rgb-noise', name: 'RGB Noise', group: 'Noise' }
   ];
 
   // 64x64 void-and-cluster blue-noise ranks, uint16 LE, base64 (copy of spec/blue-noise-64.txt)
@@ -219,19 +236,42 @@
     return t;
   }
 
+  function halftoneF(x, y, n) {
+    var X = 2 * x + 1, Y = 2 * y + 1;
+    var dc = (X - n) * (X - n) + (Y - n) * (Y - n);
+    var dk = Math.min(X * X, (2 * n - X) * (2 * n - X)) + Math.min(Y * Y, (2 * n - Y) * (2 * n - Y));
+    return Math.min(dc, dk);
+  }
+
   var MATRIX_DEFS = {
     'bayer-2': 2, 'bayer-4': 4, 'bayer-8': 8, 'bayer-16': 16,
     'cluster-4': [4, function (x, y, n) { var X = 2 * x + 1, Y = 2 * y + 1; return (X - n) * (X - n) + (Y - n) * (Y - n); }],
-    'halftone-8': [8, function (x, y, n) {
-      var X = 2 * x + 1, Y = 2 * y + 1;
-      var dc = (X - n) * (X - n) + (Y - n) * (Y - n);
-      var dk = Math.min(X * X, (2 * n - X) * (2 * n - X)) + Math.min(Y * Y, (2 * n - Y) * (2 * n - Y));
-      return Math.min(dc, dk);
-    }],
+    'halftone-8': [8, halftoneF],
     'lines-h': [4, function (x, y, n) { return Math.abs(2 * y + 1 - n); }],
     'lines-v': [4, function (x, y, n) { return Math.abs(2 * x + 1 - n); }],
     'diagonal': [8, function (x, y, n) { return Math.abs(2 * ((x + y) % n) + 1 - n); }],
-    'blue-noise': BLUE_NOISE_64
+    'blue-noise': BLUE_NOISE_64,
+    'halftone-16': [16, halftoneF],
+    'diamond-8': [8, function (x, y, n) { return Math.abs(2 * x + 1 - n) + Math.abs(2 * y + 1 - n); }],
+    'square-8': [8, function (x, y, n) { return Math.max(Math.abs(2 * x + 1 - n), Math.abs(2 * y + 1 - n)); }],
+    'grid-8': [8, function (x, y, n) { return Math.min(Math.abs(2 * x + 1 - n), Math.abs(2 * y + 1 - n)); }],
+    'cross-8': [8, function (x, y, n) {
+      var a = Math.abs(2 * x + 1 - n), b = Math.abs(2 * y + 1 - n);
+      return Math.max(a, b) + 2 * Math.min(a, b);
+    }],
+    'crosshatch-8': [8, function (x, y, n) {
+      return Math.min(Math.abs(2 * ((x + y) % n) + 1 - n), Math.abs(2 * ((x - y + n) % n) + 1 - n));
+    }],
+    'zigzag-8': [8, function (x, y, n) { var z = Math.abs((x % n) - n / 2); return Math.abs(2 * ((y + z) % n) + 1 - n); }],
+    'spiral-8': [8, function (x, y, n) {
+      var u = 2 * x + 1 - n, v = 2 * y + 1 - n, r = Math.max(Math.abs(u), Math.abs(v)), p;
+      if (v === -r) p = u + r; else if (u === r) p = 2 * r + v + r; else if (v === r) p = 4 * r + r - u; else p = 6 * r + r - v;
+      return r * 8 * n + p;
+    }],
+    'bricks-8': [8, function (x, y, n) {
+      var a = Math.min(y % 4, 3 - (y % 4)), b = (x + 4 * (Math.floor(y / 4) % 2)) % 8;
+      return Math.min(2 * a, Math.min(b, 7 - b));
+    }]
   };
   var matrixCache = {};
 
@@ -490,22 +530,62 @@
     }
   }
 
+  // Knoll pattern dithering: 16 candidates per pixel, chosen by the Bayer 8x8 value (spec §7.3).
+  function knoll(buf, w, h, C, pv, k, strength, out) {
+    var N = 16, B = getMatrix('bayer-8'), lumP = new Float64Array(k);
+    for (var i = 0; i < k; i++) lumP[i] = C === 1 ? pv[i] : lum(pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]);
+    var err = new Float64Array(C), att = new Float64Array(C), cand = new Int32Array(N);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        var o = (y * w + x) * C, c;
+        for (c = 0; c < C; c++) err[c] = 0;
+        for (var j = 0; j < N; j++) {
+          for (c = 0; c < C; c++) att[c] = buf[o + c] + err[c] * strength;
+          var p = nearest(att, 0, pv, k, C);
+          cand[j] = p;
+          for (c = 0; c < C; c++) err[c] = err[c] + (buf[o + c] - pv[p * C + c]);
+        }
+        for (j = 1; j < N; j++) { // stable insertion sort by palette luminance
+          var key = cand[j], q = j - 1;
+          while (q >= 0 && lumP[cand[q]] > lumP[key]) { cand[q + 1] = cand[q]; q--; }
+          cand[q + 1] = key;
+        }
+        var bv = Math.round(B.t[(y % 8) * 8 + (x % 8)] * 64 - 0.5);
+        out[y * w + x] = cand[Math.floor(bv * N / 64)];
+      }
+    }
+  }
+
   function thresholdDither(buf, w, h, C, pv, k, s, out) {
     var algo = s.algorithm, spread = spreadOf(pv, k, C);
     var mat = MATRIX_DEFS[algo] !== undefined ? getMatrix(algo) : null;
-    var seedHash = lowbias32(s.seed >>> 0);
+    var seedHash = lowbias32(s.seed >>> 0), seedHash2 = lowbias32((s.seed ^ 0x9E3779B9) >>> 0);
+    var chanHash = [];
+    for (var c0 = 0; c0 < C; c0++) chanHash.push(lowbias32((s.seed + c0) >>> 0));
+    var cx = (w - 1) / 2, cy = (h - 1) / 2;
     var v = new Float64Array(C);
     for (var y = 0; y < h; y++) {
       var rowHash = lowbias32((seedHash ^ y) >>> 0);
       for (var x = 0; x < w; x++) {
-        var t;
+        var t, f;
         if (mat) t = mat.t[(y % mat.n) * mat.n + (x % mat.n)];
         else if (algo === 'random') t = lowbias32((rowHash ^ x) >>> 0) / 4294967296;
-        else if (algo === 'ign') { var f = 0.06711056 * x + 0.00583715 * y; f = 52.9829189 * (f - Math.floor(f)); t = f - Math.floor(f); }
-        else t = 0.5;
+        else if (algo === 'ign') { f = 0.06711056 * x + 0.00583715 * y; f = 52.9829189 * (f - Math.floor(f)); t = f - Math.floor(f); }
+        else if (algo === 'rings') { var dx = x - cx, dy = y - cy; f = Math.sqrt(dx * dx + dy * dy) / 8; t = f - Math.floor(f); }
+        else if (algo === 'triangular') {
+          var u1 = lowbias32((rowHash ^ x) >>> 0) / 4294967296;
+          var u2 = lowbias32((lowbias32((seedHash2 ^ y) >>> 0) ^ x) >>> 0) / 4294967296;
+          t = (u1 + u2) * 0.5;
+        } else t = 0.5;
         var off = algo === 'threshold' ? 0 : (t - 0.5) * s.strength * spread;
         var o = (y * w + x) * C;
-        for (var c = 0; c < C; c++) v[c] = buf[o + c] + off;
+        for (var c = 0; c < C; c++) {
+          if (algo === 'rgb-noise') { // one independent threshold per channel (spec §8)
+            var tc = lowbias32((lowbias32((chanHash[c] ^ y) >>> 0) ^ x) >>> 0) / 4294967296;
+            off = (tc - 0.5) * s.strength * spread;
+          }
+          v[c] = buf[o + c] + off;
+        }
         out[y * w + x] = nearest(v, 0, pv, k, C);
       }
     }
@@ -548,6 +628,7 @@
     if (KERNELS[s.algorithm]) errorDiffuse(work, w2, h2, C, pv, k, KERNELS[s.algorithm], s.serpentine, s.strength, idx);
     else if (s.algorithm === 'riemersma') riemersma(work, w2, h2, C, pv, k, s.strength, idx);
     else if (s.algorithm === 'dot-diffusion') dotDiffuse(work, w2, h2, C, pv, k, s.strength, idx);
+    else if (s.algorithm === 'knoll-8') knoll(work, w2, h2, C, pv, k, s.strength, idx);
     else thresholdDither(work, w2, h2, C, pv, k, s, idx);
 
     var out = new Uint8ClampedArray(w * h * 4), sc = s.scale;

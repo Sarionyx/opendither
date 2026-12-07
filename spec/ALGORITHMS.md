@@ -92,9 +92,13 @@ skipped.
 | `threshold` | none | nearest palette color, no dithering |
 | `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson`, `stevenson-arce`, `fan`, `shiau-fan`, `shiau-fan-2` | error diffusion | §7 |
 | `riemersma`, `dot-diffusion` | error diffusion | §7.1, §7.2 |
-| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal`, `blue-noise` | ordered | §8 |
+| `simple-2d`, `horizontal` | error diffusion | §7 |
+| `knoll-8` | pattern | §7.3 |
+| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `cluster-4`, `halftone-8`, `lines-h`, `lines-v`, `diagonal`, `blue-noise`, `halftone-16`, `diamond-8`, `square-8`, `cross-8`, `grid-8`, `crosshatch-8`, `zigzag-8`, `spiral-8`, `bricks-8` | ordered | §8 |
+| `rings` | ordered | §8, concentric rings around the image centre |
 | `random` | noise | seeded hash noise |
 | `ign` | noise | interleaved gradient noise |
+| `triangular`, `rgb-noise` | noise | §8 |
 
 **Nearest color**: squared Euclidean distance over the active channels, accumulated as
 `d = 0; d += dd*dd` per channel in order. Ties go to the lowest palette index.
@@ -118,6 +122,8 @@ Kernels are lists of `(dx, dy, weight)` with a divisor. The coefficient is `weig
 | fan | 16 | (1,0,7) (-2,1,1) (-1,1,3) (0,1,5) |
 | shiau-fan | 8 | (1,0,4) (-3,1,1) (-2,1,1) (-1,1,2) |
 | shiau-fan-2 | 16 | (1,0,8) (-4,1,1) (-3,1,1) (-2,1,2) (-1,1,4) |
+| simple-2d | 2 | (1,0,1) (0,1,1) |
+| horizontal | 1 | (1,0,1) |
 
 Rows are processed top to bottom. With `serpentine`, odd rows (`y % 2 == 1`) run right to left and
 every `dx` is negated. For each pixel: pick the nearest palette color `p` for the current values
@@ -166,6 +172,14 @@ A neighbour is eligible when it is inside the image and its class is greater tha
 sum of eligible weights. If `W > 0`, each eligible neighbour gets `buf += e * (weight / W)`.
 Same-class pixels are 8 apart, so the order within a class cannot change the result.
 
+### 7.3 Knoll pattern dithering (`knoll-8`)
+
+For each pixel independently (no error leaves the pixel), with `goal = v` and `err = 0` per channel,
+build 16 candidates: for `i = 0 … 15`, `attempt = goal + err * strength`, `c_i = nearest(attempt)`,
+then `err = err + (goal - p(c_i))`. Stable-sort the candidates by the luminance of their palette
+color (`0.299*r + 0.587*g + 0.114*b`; in `luminance` mode the palette value itself). With `B` the
+`bayer-8` value at `(x mod 8, y mod 8)`, the pixel takes candidate number `floor(B * 16 / 64)`.
+
 ## 8. Ordered and noise dithering
 
 Each pixel gets a threshold `t ∈ [0, 1)`. Every channel becomes `v + (t - 0.5) * strength * spread`,
@@ -187,6 +201,18 @@ one-color palette has spread 0.
   - `lines-h` (n=4): `f = |Y - n|`
   - `lines-v` (n=4): `f = |X - n|`
   - `diagonal` (n=8): `f = |2*((x + y) mod n) + 1 - n|`
+  - `halftone-16` (n=16): same `f` as `halftone-8`
+  - `diamond-8` (n=8): `f = |X - n| + |Y - n|`
+  - `square-8` (n=8): `f = max(|X - n|, |Y - n|)`
+  - `grid-8` (n=8): `f = min(|X - n|, |Y - n|)`
+  - `cross-8` (n=8): `f = max(|X - n|, |Y - n|) + 2*min(|X - n|, |Y - n|)`
+  - `crosshatch-8` (n=8): `f = min(|2*((x + y) mod n) + 1 - n|, |2*((x - y + n) mod n) + 1 - n|)`
+  - `zigzag-8` (n=8): with `z = |(x mod n) - n/2|`, `f = |2*((y + z) mod n) + 1 - n|`
+  - `spiral-8` (n=8): with `u = X - n`, `v = Y - n`, `r = max(|u|, |v|)` and the clockwise
+    position `p = u + r` if `v = -r`, else `2r + v + r` if `u = r`, else `4r + r - u` if `v = r`,
+    else `6r + r - v`; `f = r * 8n + p`
+  - `bricks-8` (n=8): `a = min(y mod 4, 3 - y mod 4)`, `b = (x + 4*((y div 4) mod 2)) mod 8`,
+    `f = min(2a, min(b, 7 - b))`
 - `blue-noise` (n=64): ranks `R` are data, stored in `spec/blue-noise-64.txt` as base64 of 4096
   little-endian uint16 values in raster order; `t = (R + 0.5) / 4096`. The table was produced by
   `spec/tools/make_blue_noise.py` (void-and-cluster); implementations embed the data, they do not
@@ -198,5 +224,11 @@ one-color palette has spread 0.
   `lowbias32(x) = x ^= x>>16; x *= 0x7feb352d; x ^= x>>15; x *= 0x846ca68b; x ^= x>>16`,
   `h = lowbias32(lowbias32(lowbias32(seed) ^ y) ^ x)`, `t = h / 2³²`.
 - `ign`: `t = fract(52.9829189 * fract(0.06711056*x + 0.00583715*y))`, `fract(v) = v - floor(v)`.
+- `rings`: `cx = (w - 1) / 2`, `cy = (h - 1) / 2`, `dx = x - cx`, `dy = y - cy`,
+  `d = sqrt(dx*dx + dy*dy)`, `t = fract(d / 8)` (`w, h` of the working buffer).
+- `triangular`: `t = (u1 + u2) * 0.5` where `u1` is the `random` value for `seed` and `u2` the
+  `random` value for `seed XOR 0x9E3779B9` (both as 32-bit unsigned).
+- `rgb-noise`: each channel `c` gets its own threshold, the `random` value for `(seed + c) mod 2³²`.
+  In `luminance` mode it equals `random`.
 
 `x, y` are working-buffer coordinates (after downscale).

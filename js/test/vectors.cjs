@@ -41,7 +41,13 @@ CASES.push(
   { algorithm: 'atkinson', sharpen: 60 },
   { algorithm: 'blue-noise', colorMode: 'rgb', palette: 'riso', sharpen: 100, scale: 2 },
   { algorithm: 'riemersma', colorMode: 'rgb', adaptive: 6, strength: 0.8 },
-  { algorithm: 'dot-diffusion', palette: 'gray-4', contrast: 25, sharpen: 30 }
+  { algorithm: 'dot-diffusion', palette: 'gray-4', contrast: 25, sharpen: 30 },
+  { algorithm: 'knoll-8', colorMode: 'rgb', palette: 'ega-16' },
+  { algorithm: 'knoll-8', colorMode: 'rgb', adaptive: 6, strength: 0.6, scale: 2 },
+  { algorithm: 'rgb-noise', colorMode: 'rgb', palette: 'rgb-8', seed: 7 },
+  { algorithm: 'triangular', colorMode: 'rgb', palette: 'vapor', seed: 3, strength: 1.4 },
+  { algorithm: 'rings', colorMode: 'rgb', palette: 'sunset', scale: 3 },
+  { algorithm: 'spiral-8', palette: 'cyanotype', contrast: 20 }
 );
 
 function sha(res) {

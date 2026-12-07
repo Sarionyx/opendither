@@ -37,6 +37,8 @@ KERNELS = {
     "fan": (16, [(1, 0, 7), (-2, 1, 1), (-1, 1, 3), (0, 1, 5)]),
     "shiau-fan": (8, [(1, 0, 4), (-3, 1, 1), (-2, 1, 1), (-1, 1, 2)]),
     "shiau-fan-2": (16, [(1, 0, 8), (-4, 1, 1), (-3, 1, 1), (-2, 1, 2), (-1, 1, 4)]),
+    "simple-2d": (2, [(1, 0, 1), (0, 1, 1)]),
+    "horizontal": (1, [(1, 0, 1)]),
 }
 
 ALGORITHMS = [
@@ -56,6 +58,9 @@ ALGORITHMS = [
     {"id": "shiau-fan-2", "name": "Shiau–Fan 2", "group": "Error diffusion"},
     {"id": "riemersma", "name": "Riemersma (Hilbert)", "group": "Error diffusion"},
     {"id": "dot-diffusion", "name": "Dot Diffusion (Knuth)", "group": "Error diffusion"},
+    {"id": "simple-2d", "name": "Simple 2D", "group": "Error diffusion"},
+    {"id": "horizontal", "name": "Horizontal (1D)", "group": "Error diffusion"},
+    {"id": "knoll-8", "name": "Knoll Pattern 8×8", "group": "Pattern"},
     {"id": "bayer-2", "name": "Bayer 2×2", "group": "Ordered"},
     {"id": "bayer-4", "name": "Bayer 4×4", "group": "Ordered"},
     {"id": "bayer-8", "name": "Bayer 8×8", "group": "Ordered"},
@@ -66,8 +71,20 @@ ALGORITHMS = [
     {"id": "lines-v", "name": "Lines Vertical", "group": "Ordered"},
     {"id": "diagonal", "name": "Diagonal Lines", "group": "Ordered"},
     {"id": "blue-noise", "name": "Blue Noise", "group": "Ordered"},
+    {"id": "halftone-16", "name": "Halftone 16×16", "group": "Ordered"},
+    {"id": "diamond-8", "name": "Diamonds", "group": "Ordered"},
+    {"id": "square-8", "name": "Squares", "group": "Ordered"},
+    {"id": "cross-8", "name": "Crosses", "group": "Ordered"},
+    {"id": "grid-8", "name": "Grid", "group": "Ordered"},
+    {"id": "crosshatch-8", "name": "Crosshatch", "group": "Ordered"},
+    {"id": "zigzag-8", "name": "Zigzag", "group": "Ordered"},
+    {"id": "spiral-8", "name": "Spiral", "group": "Ordered"},
+    {"id": "bricks-8", "name": "Bricks", "group": "Ordered"},
+    {"id": "rings", "name": "Rings", "group": "Ordered"},
     {"id": "random", "name": "Random Noise", "group": "Noise"},
     {"id": "ign", "name": "Interleaved Gradient", "group": "Noise"},
+    {"id": "triangular", "name": "Triangular Noise", "group": "Noise"},
+    {"id": "rgb-noise", "name": "RGB Noise", "group": "Noise"},
 ]
 _ALGO_IDS = {a["id"] for a in ALGORITHMS}
 
@@ -202,6 +219,20 @@ def _f_halftone(x, y, n):
     return min(dc, dk)
 
 
+def _f_spiral(x, y, n):
+    u, v = 2 * x + 1 - n, 2 * y + 1 - n
+    r = max(abs(u), abs(v))
+    if v == -r:
+        p = u + r
+    elif u == r:
+        p = 2 * r + v + r
+    elif v == r:
+        p = 4 * r + r - u
+    else:
+        p = 6 * r + r - v
+    return r * 8 * n + p
+
+
 _MATRIX_DEFS = {
     "bayer-2": 2, "bayer-4": 4, "bayer-8": 8, "bayer-16": 16,
     "cluster-4": (4, _f_cluster),
@@ -210,6 +241,15 @@ _MATRIX_DEFS = {
     "lines-v": (4, lambda x, y, n: abs(2 * x + 1 - n)),
     "diagonal": (8, lambda x, y, n: abs(2 * ((x + y) % n) + 1 - n)),
     "blue-noise": BLUE_NOISE_64,
+    "halftone-16": (16, _f_halftone),
+    "diamond-8": (8, lambda x, y, n: abs(2 * x + 1 - n) + abs(2 * y + 1 - n)),
+    "square-8": (8, lambda x, y, n: max(abs(2 * x + 1 - n), abs(2 * y + 1 - n))),
+    "grid-8": (8, lambda x, y, n: min(abs(2 * x + 1 - n), abs(2 * y + 1 - n))),
+    "cross-8": (8, lambda x, y, n: max(abs(2 * x + 1 - n), abs(2 * y + 1 - n)) + 2 * min(abs(2 * x + 1 - n), abs(2 * y + 1 - n))),
+    "crosshatch-8": (8, lambda x, y, n: min(abs(2 * ((x + y) % n) + 1 - n), abs(2 * ((x - y + n) % n) + 1 - n))),
+    "zigzag-8": (8, lambda x, y, n: abs(2 * ((y + abs(x % n - n // 2)) % n) + 1 - n)),
+    "spiral-8": (8, _f_spiral),
+    "bricks-8": (8, lambda x, y, n: min(2 * min(y % 4, 3 - y % 4), min((x + 4 * ((y // 4) % 2)) % 8, 7 - (x + 4 * ((y // 4) % 2)) % 8))),
 }
 _matrix_cache = {}
 
@@ -436,16 +476,42 @@ def _dot_diffuse(work, pal, strength):
     return out
 
 
+def _hash_noise(seed, h, w):
+    """The `random` threshold map: lowbias32(lowbias32(lowbias32(seed) ^ y) ^ x) / 2^32."""
+    rows = lowbias32(np.uint32(lowbias32(seed & _MASK)) ^ np.arange(h, dtype=np.uint32))
+    return lowbias32(rows[:, None] ^ np.arange(w, dtype=np.uint32)[None, :]).astype(np.float64) / 4294967296.0
+
+
+def _knoll(work, pal, strength):
+    """Knoll pattern dithering (spec §7.3), vectorized over the whole image."""
+    h, w, C = work.shape
+    N = 16
+    lum_p = pal[:, 0] if C == 1 else 0.299 * pal[:, 0] + 0.587 * pal[:, 1] + 0.114 * pal[:, 2]
+    err = np.zeros_like(work)
+    cands = np.empty((h, w, N), dtype=np.int64)
+    for j in range(N):
+        p = _nearest(work + err * strength, pal)
+        cands[:, :, j] = p
+        err = err + (work - pal[p])
+    ordered = np.take_along_axis(cands, np.argsort(lum_p[cands], axis=-1, kind="stable"), axis=-1)
+    pick = (_bayer(8)[np.arange(h)[:, None] % 8, np.arange(w)[None, :] % 8] * N) // 64
+    return np.take_along_axis(ordered, pick[:, :, None], axis=-1)[:, :, 0]
+
+
 def _threshold_map(algo, h, w, seed):
     if algo in _MATRIX_DEFS:
         m = get_matrix(algo)
         n = m.shape[0]
         return m[np.arange(h)[:, None] % n, np.arange(w)[None, :] % n]
     if algo == "random":
-        seed_hash = lowbias32(seed & _MASK)
-        rows = lowbias32(np.uint32(seed_hash) ^ np.arange(h, dtype=np.uint32))
-        hsh = lowbias32(rows[:, None] ^ np.arange(w, dtype=np.uint32)[None, :])
-        return hsh.astype(np.float64) / 4294967296.0
+        return _hash_noise(seed, h, w)
+    if algo == "triangular":
+        return (_hash_noise(seed, h, w) + _hash_noise(seed ^ 0x9E3779B9, h, w)) * 0.5
+    if algo == "rings":
+        dx = np.arange(w, dtype=np.float64)[None, :] - (w - 1) / 2
+        dy = np.arange(h, dtype=np.float64)[:, None] - (h - 1) / 2
+        f = np.sqrt(dx * dx + dy * dy) / 8
+        return f - np.floor(f)
     if algo == "ign":
         x = np.arange(w, dtype=np.float64)[None, :]
         y = np.arange(h, dtype=np.float64)[:, None]
@@ -525,13 +591,18 @@ def dither(image, settings=None, **kw):
                         np.ascontiguousarray(pv2).reshape(-1), s["strength"]).reshape(h2, w2)
     elif algo == "dot-diffusion":
         idx = _dot_diffuse(np.array(work, dtype=np.float64), pv2, s["strength"])
+    elif algo == "knoll-8":
+        idx = _knoll(np.asarray(work, dtype=np.float64), pv2, s["strength"])
     elif algo == "threshold":
         idx = _nearest(work, pv2)
     else:
         spread = _spread(pv2.reshape(-1).tolist(), k, C)
-        t = _threshold_map(algo, h2, w2, s["seed"])
-        off = (t - 0.5) * s["strength"] * spread
-        idx = _nearest(work + off[:, :, None], pv2)
+        if algo == "rgb-noise":  # one independent threshold map per channel (spec §8)
+            t = np.stack([_hash_noise((s["seed"] + c) & _MASK, h2, w2) for c in range(C)], axis=-1)
+            off = (t - 0.5) * s["strength"] * spread
+        else:
+            off = ((_threshold_map(algo, h2, w2, s["seed"]) - 0.5) * s["strength"] * spread)[:, :, None]
+        idx = _nearest(work + off, pv2)
 
     colors = np.array(pal, dtype=np.uint8)[idx]
     if sc > 1:

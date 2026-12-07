@@ -101,6 +101,24 @@
     },
     {
       "settings": {
+        "algorithm": "simple-2d"
+      },
+      "sha256": "5a80755c70ea15c95c96413282db2cf963c1545db534778613d95534a987f346"
+    },
+    {
+      "settings": {
+        "algorithm": "horizontal"
+      },
+      "sha256": "49709095ec481c12c2fc548e2b8782e6be5cbb06a0e8fb8ef58bf9cd2c5b11e1"
+    },
+    {
+      "settings": {
+        "algorithm": "knoll-8"
+      },
+      "sha256": "87367525d6181d07be5c9ee454aadac1e2c9f0dd1a0c04848c560cb7a111160d"
+    },
+    {
+      "settings": {
         "algorithm": "bayer-2"
       },
       "sha256": "82f91466c81a32ac1ee7b2cebed1ff3528f05abfe13f79037875f00bdb96add6"
@@ -161,6 +179,66 @@
     },
     {
       "settings": {
+        "algorithm": "halftone-16"
+      },
+      "sha256": "0d457819bf2d08e547a6a02912596e6f471b6af480f3fb05247165f01b262aa4"
+    },
+    {
+      "settings": {
+        "algorithm": "diamond-8"
+      },
+      "sha256": "5d0ab9fdc0fa4a8c23ec5947c7acb8dcc765d9c54d628509ccca82583eac7f1f"
+    },
+    {
+      "settings": {
+        "algorithm": "square-8"
+      },
+      "sha256": "1adbdded3dadfa91f7c0bb024c48446876b61fddeec50f0e30f8db17864c7c09"
+    },
+    {
+      "settings": {
+        "algorithm": "cross-8"
+      },
+      "sha256": "ea288f76ebecbdbd149be0054b458ae5b3ac67aa0a3750d356c1f6d8a61f3115"
+    },
+    {
+      "settings": {
+        "algorithm": "grid-8"
+      },
+      "sha256": "b77325c5aba07dfcf7bd5ab004c90a6464c5c6addbac472e696ee46526911e94"
+    },
+    {
+      "settings": {
+        "algorithm": "crosshatch-8"
+      },
+      "sha256": "6c1e328eafc2143c5afdb7ad6c7f3664064121031004bc04c4ac2f4bf5419321"
+    },
+    {
+      "settings": {
+        "algorithm": "zigzag-8"
+      },
+      "sha256": "532b9d4bb161dbdf7cbcb5145c4a2335a669f5235252c9a504a15d5289b18a6c"
+    },
+    {
+      "settings": {
+        "algorithm": "spiral-8"
+      },
+      "sha256": "6fbe5549992f997196aa6bd62552238b1e0e47e36c1abf205fc60d33972bda51"
+    },
+    {
+      "settings": {
+        "algorithm": "bricks-8"
+      },
+      "sha256": "0018c60a1c6ce5ab6ae637f08b2c22ffe317f48c4bf8f4c9ecbbcc465bf72bb3"
+    },
+    {
+      "settings": {
+        "algorithm": "rings"
+      },
+      "sha256": "4fc74936fc878033dfd0b35299f0b9632de6dd1b550f85a8464a5e7da5090560"
+    },
+    {
+      "settings": {
         "algorithm": "random"
       },
       "sha256": "6eae53da86fe4c337f993159be47d591bdc739e3c426c718bde4b285ce6867b8"
@@ -170,6 +248,18 @@
         "algorithm": "ign"
       },
       "sha256": "ed97a289ed4455575ab6734f4a648fedd02676b0e3ec7612174a2e14f6ed3bfe"
+    },
+    {
+      "settings": {
+        "algorithm": "triangular"
+      },
+      "sha256": "d2b222e07b58fb1e1a3ff710c55e5f34f758791d6d1498e60a29ea35ee04f836"
+    },
+    {
+      "settings": {
+        "algorithm": "rgb-noise"
+      },
+      "sha256": "6eae53da86fe4c337f993159be47d591bdc739e3c426c718bde4b285ce6867b8"
     },
     {
       "settings": {
@@ -315,6 +405,60 @@
         "sharpen": 30
       },
       "sha256": "42b1029e70a523d4380e059509adaa370233c1ca2bb0349855559d1192aadb55"
+    },
+    {
+      "settings": {
+        "algorithm": "knoll-8",
+        "colorMode": "rgb",
+        "palette": "ega-16"
+      },
+      "sha256": "611a9c83c570a4b8ca4244347cf879504dd24ec928476199bfdd2423ac3c0326"
+    },
+    {
+      "settings": {
+        "algorithm": "knoll-8",
+        "colorMode": "rgb",
+        "adaptive": 6,
+        "strength": 0.6,
+        "scale": 2
+      },
+      "sha256": "87dd80b5f9f51e1a55dc45c75e4cae249ff3da815c5e260664ddaf421e3155e2"
+    },
+    {
+      "settings": {
+        "algorithm": "rgb-noise",
+        "colorMode": "rgb",
+        "palette": "rgb-8",
+        "seed": 7
+      },
+      "sha256": "27971c2273ac585fe0eb1c5fe41f4bbcc9f7c76352737dd03a1c82b6f7bc28ac"
+    },
+    {
+      "settings": {
+        "algorithm": "triangular",
+        "colorMode": "rgb",
+        "palette": "vapor",
+        "seed": 3,
+        "strength": 1.4
+      },
+      "sha256": "0649c670df989d6d867266c2c40a104488df7c4a78f495409a6add7fffeaed02"
+    },
+    {
+      "settings": {
+        "algorithm": "rings",
+        "colorMode": "rgb",
+        "palette": "sunset",
+        "scale": 3
+      },
+      "sha256": "183554785dd3afe3e802541935758b49658fd96ec8b3e650a747aa949f78b356"
+    },
+    {
+      "settings": {
+        "algorithm": "spiral-8",
+        "palette": "cyanotype",
+        "contrast": 20
+      },
+      "sha256": "9501e7214b2e170b826532c9ddfb900ad66144a4979690c02700d22d1a71c370"
     }
   ]
 }

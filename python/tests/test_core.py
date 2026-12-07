@@ -69,7 +69,7 @@ def test_recipe_normalization():
 
 
 def test_matrices_are_permutations():
-    for algo in ("bayer-2", "bayer-16", "cluster-4", "halftone-8", "lines-h", "diagonal", "blue-noise"):
+    for algo in [a for a in od.core._MATRIX_DEFS]:
         m = od.get_matrix(algo)
         n = m.shape[0]
         assert sorted(np.round(m.ravel() * n * n - 0.5).astype(int)) == list(range(n * n)), algo
