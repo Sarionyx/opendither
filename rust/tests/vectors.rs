@@ -60,3 +60,33 @@ fn hostile_recipes_are_bounded() {
     assert_eq!(s.then.len(), engine::MAX_PASSES);
     assert!(s.then[0].then.is_empty());
 }
+
+#[test]
+fn chars_lowpoly_and_layers_are_normalized_and_bounded() {
+    use serde_json::json;
+    assert_eq!(engine::normalize(&json!({"chars": "a\u{e9}"})).chars, engine::DEFAULT_RAMP);
+    assert_eq!(engine::normalize(&json!({"chars": "x".repeat(100)})).chars.len(), 64);
+    assert_eq!(engine::normalize(&json!({"lowpoly": 1})).lowpoly, 0);
+    assert_eq!(engine::normalize(&json!({"lowpoly": 999})).lowpoly, 64);
+    let layer = json!({"select": "nope", "group": 99, "recipe": {"layers": [{}], "then": [{}]}});
+    let s = engine::normalize(&json!({"layers": vec![layer; 20]}));
+    assert_eq!(s.layers.len(), engine::MAX_LAYERS);
+    assert_eq!(s.layers[0].select, engine::Select::Luminance);
+    assert_eq!(s.layers[0].group, 3);
+    assert!(s.layers[0].recipe.layers.is_empty() && s.layers[0].recipe.then.is_empty());
+    assert_eq!(engine::normalize(&json!({"layers": [{"select": "hue"}]})).layers[0].max, 360.0);
+}
+
+#[test]
+fn detect_groups_finds_the_colors() {
+    let mut data = vec![0u8; 8 * 8 * 4];
+    for i in 0..64 {
+        data[i * 4 + 3] = 255;
+        if i < 32 {
+            data[i * 4] = 255;
+        }
+    }
+    let mut g = engine::detect_groups(&Image { width: 8, height: 8, data }, 2);
+    g.sort();
+    assert_eq!(g, vec!["#000000", "#ff0000"]);
+}

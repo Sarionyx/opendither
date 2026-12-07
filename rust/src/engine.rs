@@ -13,6 +13,8 @@ const BLUE_NOISE_B64: &str = include_str!("../../spec/blue-noise-64.txt");
 
 pub const MAX_PALETTE: usize = 256;
 pub const MAX_PASSES: usize = 8;
+pub const MAX_LAYERS: usize = 8;
+pub const DEFAULT_RAMP: &str = " .:-=+*#%@";
 
 pub struct Algorithm {
     pub id: &'static str,
@@ -40,22 +42,41 @@ pub const ALGORITHMS: &[Algorithm] = algos![
     "fan" "Fan" "Error diffusion",
     "shiau-fan" "Shiau–Fan" "Error diffusion",
     "shiau-fan-2" "Shiau–Fan 2" "Error diffusion",
+    "wide-fan" "Wide Fan" "Error diffusion",
+    "cross-diffusion" "Cross Diffusion" "Error diffusion",
+    "floyd-noise" "Floyd–Steinberg + Noise" "Error diffusion",
+    "floyd-blue" "Floyd–Steinberg + Blue Noise" "Error diffusion",
+    "edge-floyd" "Edge-Enhanced Floyd–Steinberg" "Error diffusion",
     "riemersma" "Riemersma (Hilbert)" "Error diffusion",
+    "z-order" "Z-Order Scan" "Error diffusion",
+    "spiral-scan" "Spiral Scan" "Error diffusion",
     "dot-diffusion" "Dot Diffusion (Knuth)" "Error diffusion",
     "simple-2d" "Simple 2D" "Error diffusion",
     "horizontal" "Horizontal (1D)" "Error diffusion",
+    "vertical" "Vertical (1D)" "Error diffusion",
+    "diagonal-1d" "Diagonal (1D)" "Error diffusion",
     "knoll-8" "Knoll Pattern 8×8" "Pattern",
+    "knoll-4" "Knoll Pattern 4×4" "Pattern",
+    "engrave" "Engraving" "Pattern",
+    "isolines" "Isolines" "Pattern",
     "bayer-2" "Bayer 2×2" "Ordered",
     "bayer-4" "Bayer 4×4" "Ordered",
     "bayer-8" "Bayer 8×8" "Ordered",
     "bayer-16" "Bayer 16×16" "Ordered",
+    "bayer-32" "Bayer 32×32" "Ordered",
+    "ordered-3" "Ordered 3×3" "Ordered",
     "cluster-4" "Clustered Dot 4×4" "Ordered",
+    "cluster-8" "Clustered Dot 8×8" "Ordered",
     "halftone-8" "Halftone 8×8" "Ordered",
     "lines-h" "Lines Horizontal" "Ordered",
     "lines-v" "Lines Vertical" "Ordered",
+    "lines-h-8" "Thick Lines Horizontal" "Ordered",
+    "lines-v-8" "Thick Lines Vertical" "Ordered",
     "diagonal" "Diagonal Lines" "Ordered",
+    "anti-diagonal" "Anti-Diagonal Lines" "Ordered",
     "blue-noise" "Blue Noise" "Ordered",
     "halftone-16" "Halftone 16×16" "Ordered",
+    "rgb-halftone" "RGB Screens" "Ordered",
     "diamond-8" "Diamonds" "Ordered",
     "square-8" "Squares" "Ordered",
     "cross-8" "Crosses" "Ordered",
@@ -64,11 +85,28 @@ pub const ALGORITHMS: &[Algorithm] = algos![
     "zigzag-8" "Zigzag" "Ordered",
     "spiral-8" "Spiral" "Ordered",
     "bricks-8" "Bricks" "Ordered",
+    "dots-offset-8" "Offset Dots" "Ordered",
+    "donut-8" "Donuts" "Ordered",
+    "star-8" "Stars" "Ordered",
+    "triangle-8" "Triangles" "Ordered",
+    "weave-8" "Weave" "Ordered",
+    "waves-16" "Waves" "Ordered",
     "rings" "Rings" "Ordered",
+    "sunburst" "Sunburst" "Ordered",
+    "vortex" "Vortex" "Ordered",
     "random" "Random Noise" "Noise",
     "ign" "Interleaved Gradient" "Noise",
     "triangular" "Triangular Noise" "Noise",
     "rgb-noise" "RGB Noise" "Noise",
+    "value-noise" "Value Noise" "Noise",
+    "clouds" "Clouds" "Noise",
+    "block-noise" "Block Noise" "Noise",
+    "line-noise" "Line Noise" "Noise",
+    "column-noise" "Column Noise" "Noise",
+    "r2" "R2 Sequence" "Noise",
+    "pixel-sort-h" "Pixel Sort Rows" "Glitch",
+    "pixel-sort-v" "Pixel Sort Columns" "Glitch",
+    "row-shift" "Row Shift" "Glitch",
 ];
 
 /// Error-diffusion kernels: (divisor, [(dx, dy, weight)]).
@@ -89,6 +127,10 @@ pub fn kernel(id: &str) -> Option<(f64, &'static [(i64, i64, i64)])> {
         "shiau-fan-2" => (16.0, &[(1, 0, 8), (-4, 1, 1), (-3, 1, 1), (-2, 1, 2), (-1, 1, 4)]),
         "simple-2d" => (2.0, &[(1, 0, 1), (0, 1, 1)]),
         "horizontal" => (1.0, &[(1, 0, 1)]),
+        "vertical" => (1.0, &[(0, 1, 1)]),
+        "diagonal-1d" => (1.0, &[(1, 1, 1)]),
+        "wide-fan" => (32.0, &[(1, 0, 10), (2, 0, 4), (-3, 1, 2), (-2, 1, 3), (-1, 1, 5), (0, 1, 6), (1, 1, 2)]),
+        "cross-diffusion" => (4.0, &[(1, 0, 1), (2, 0, 1), (0, 1, 1), (0, 2, 1)]),
         _ => return None,
     })
 }
@@ -132,7 +174,7 @@ pub fn looks() -> &'static [Look] {
 }
 
 struct Font {
-    chars: Vec<char>,
+    /// glyphs for printable ASCII 32-126, in code order
     glyphs: Vec<[u8; 8]>,
 }
 
@@ -141,7 +183,6 @@ fn font() -> &'static Font {
     F.get_or_init(|| {
         let v: Value = serde_json::from_str(FONT_JSON).expect("spec/ascii-font.json");
         Font {
-            chars: v["chars"].as_str().unwrap().chars().collect(),
             glyphs: v["glyphs"].as_array().unwrap().iter().map(|g| {
                 let mut rows = [0u8; 8];
                 for (i, r) in g.as_array().unwrap().iter().enumerate() {
@@ -199,7 +240,60 @@ pub struct Settings {
     pub adaptive: usize,
     pub sharpen: f64,
     pub ascii: bool,
+    /// ASCII ramp, lightest first (printable ASCII only, 2-64 characters)
+    pub chars: String,
+    pub lowpoly: usize,
     pub then: Vec<Settings>,
+    pub layers: Vec<Layer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Select {
+    Luminance,
+    Edge,
+    Hue,
+    Group,
+}
+
+impl Select {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Select::Luminance => "luminance",
+            Select::Edge => "edge",
+            Select::Hue => "hue",
+            Select::Group => "group",
+        }
+    }
+}
+
+/// A layer (spec §13): cells picked by `select` are restyled with `recipe`.
+#[derive(Clone, Debug)]
+pub struct Layer {
+    pub select: Select,
+    pub min: f64,
+    pub max: f64,
+    pub groups: usize,
+    pub group: usize,
+    pub recipe: Settings,
+}
+
+fn normalize_layer(v: &Value) -> Layer {
+    let select = match v.get("select").and_then(Value::as_str) {
+        Some("edge") => Select::Edge,
+        Some("hue") => Select::Hue,
+        Some("group") => Select::Group,
+        _ => Select::Luminance,
+    };
+    let top = if select == Select::Hue { 360.0 } else { 255.0 };
+    let groups = clamp(num(v.get("groups"), 4.0).trunc(), 2.0, 16.0) as usize;
+    Layer {
+        select,
+        min: clamp(num(v.get("min"), 0.0), 0.0, top),
+        max: clamp(num(v.get("max"), top), 0.0, top),
+        groups,
+        group: clamp(num(v.get("group"), 0.0).trunc(), 0.0, groups as f64 - 1.0) as usize,
+        recipe: normalize_inner(v.get("recipe").filter(|r| r.is_object()).unwrap_or(&Value::Null), true),
+    }
 }
 
 impl Default for Settings {
@@ -260,6 +354,15 @@ fn normalize_inner(v: &Value, nested: bool) -> Settings {
             .map(|p| normalize_inner(p, true)).collect(),
         _ => Vec::new(),
     };
+    let layers = match (nested, s.get("layers")) {
+        (false, Some(Value::Array(list))) => list.iter().take(MAX_LAYERS).filter(|p| p.is_object()).map(normalize_layer).collect(),
+        _ => Vec::new(),
+    };
+    let chars: String = match s.get("chars") {
+        Some(Value::String(c)) => c.chars().filter(|ch| (' '..='~').contains(ch)).take(64).collect(),
+        _ => String::new(),
+    };
+    let lowpoly = clamp(num(s.get("lowpoly"), 0.0).trunc(), 0.0, 64.0) as usize;
     Settings {
         algorithm: algorithm.to_string(),
         strength: clamp(num(s.get("strength"), 1.0), 0.0, 2.0),
@@ -279,7 +382,10 @@ fn normalize_inner(v: &Value, nested: bool) -> Settings {
         adaptive: if adaptive < 2 { 0 } else { adaptive },
         sharpen: clamp(num(s.get("sharpen"), 0.0), 0.0, 100.0),
         ascii: boolean(s.get("ascii"), false),
+        chars: if chars.len() >= 2 { chars } else { DEFAULT_RAMP.into() },
+        lowpoly: if lowpoly < 2 { 0 } else { lowpoly },
         then,
+        layers,
     }
 }
 
@@ -303,8 +409,16 @@ impl Settings {
         m.insert("adaptive".into(), json!(self.adaptive));
         m.insert("sharpen".into(), n(self.sharpen));
         m.insert("ascii".into(), json!(self.ascii));
+        m.insert("chars".into(), json!(self.chars));
+        m.insert("lowpoly".into(), json!(self.lowpoly));
         if !self.then.is_empty() {
             m.insert("then".into(), Value::Array(self.then.iter().map(Settings::to_json).collect()));
+        }
+        if !self.layers.is_empty() {
+            m.insert("layers".into(), Value::Array(self.layers.iter().map(|l| json!({
+                "select": l.select.as_str(), "min": n(l.min), "max": n(l.max),
+                "groups": l.groups, "group": l.group, "recipe": l.recipe.to_json(),
+            })).collect()));
         }
         Value::Object(m)
     }
@@ -421,17 +535,36 @@ fn ranked_def(id: &str) -> Option<(i64, fn(i64, i64, i64) -> i64)> {
             let b = (x + 4 * ((y / 4) % 2)) % 8;
             (2 * a).min(b.min(7 - b))
         }),
+        "cluster-8" => (8, |x, y, n| { let (a, b) = (2 * x + 1 - n, 2 * y + 1 - n); a * a + b * b }),
+        "lines-h-8" => (8, |_, y, n| (2 * y + 1 - n).abs()),
+        "lines-v-8" => (8, |x, _, n| (2 * x + 1 - n).abs()),
+        "anti-diagonal" => (8, |x, y, n| (2 * ((x - y + n) % n) + 1 - n).abs()),
+        "dots-offset-8" => (8, |x, y, _| {
+            const CENTRES: [(i64, i64); 6] = [(8, 4), (0, 12), (16, 12), (8, 20), (0, -4), (16, -4)];
+            CENTRES.iter().map(|&(cx, cy)| (2 * x + 1 - cx).pow(2) + (2 * y + 1 - cy).pow(2)).min().unwrap()
+        }),
+        "donut-8" => (8, |x, y, n| ((2 * x + 1 - n).pow(2) + (2 * y + 1 - n).pow(2) - 32).abs()),
+        "star-8" => (8, |x, y, n| {
+            let (a, b) = ((2 * x + 1 - n).abs(), (2 * y + 1 - n).abs());
+            4 * a.min(b).min((a - b).abs()) + a.max(b)
+        }),
+        "triangle-8" => (8, |x, y, n| { let (u, v) = (2 * x + 1 - n, 2 * y + 1 - n); (2 * u.abs() + v).max(-2 * v) }),
+        "weave-8" => (8, |x, y, _| if (x / 4 + y / 4) % 2 == 0 { (2 * (y % 4) + 1 - 4).abs() } else { (2 * (x % 4) + 1 - 4).abs() }),
+        "waves-16" => (16, |x, y, n| { let d = (x % 16) - 8; (2 * ((y + d * d / 8) % 16) + 1 - n).abs() }),
         _ => return None,
     })
 }
 
 /// Threshold matrix `(n, t)` with `t` in raster order, or `None` if `id` is not a matrix.
 pub fn get_matrix(id: &str) -> Option<(usize, Vec<f64>)> {
-    let bayer_n = match id { "bayer-2" => 2, "bayer-4" => 4, "bayer-8" => 8, "bayer-16" => 16, _ => 0 };
+    let bayer_n = match id { "bayer-2" => 2, "bayer-4" => 4, "bayer-8" => 8, "bayer-16" => 16, "bayer-32" => 32, _ => 0 };
     if bayer_n > 0 {
         let b = bayer(bayer_n);
         let nn = (bayer_n * bayer_n) as f64;
         return Some((bayer_n, b.iter().flatten().map(|&v| (v as f64 + 0.5) / nn).collect()));
+    }
+    if id == "ordered-3" {
+        return Some((3, [0, 7, 3, 6, 5, 2, 4, 1, 8].iter().map(|&v| (v as f64 + 0.5) / 9.0).collect()));
     }
     if id == "blue-noise" {
         let bytes = base64_decode(BLUE_NOISE_B64);
@@ -696,16 +829,26 @@ struct Job<'a> {
     k: usize,
 }
 
-fn error_diffuse(buf: &mut [f64], j: &Job, kern: (f64, &[(i64, i64, i64)]), serpentine: bool, strength: f64, out: &mut [u16]) {
+fn error_diffuse(buf: &mut [f64], j: &Job, kern: (f64, &[(i64, i64, i64)]), serpentine: bool, strength: f64, out: &mut [u16], offs: Option<&[f64]>) {
     let (div, ent) = kern;
     let cf: Vec<f64> = ent.iter().map(|e| e.2 as f64 / div).collect();
     let mut e = vec![0.0; j.cc];
+    let mut sh = vec![0.0; j.cc];
     for y in 0..j.h {
         let rev = serpentine && y % 2 == 1;
         for i in 0..j.w {
             let x = if rev { j.w - 1 - i } else { i };
             let o = (y * j.w + x) * j.cc;
-            let p = nearest(buf, o, j.pv, j.k, j.cc);
+            let p = match offs {
+                // pick for a shifted value, keep the error of the real one (spec §7.4)
+                Some(off) => {
+                    for c in 0..j.cc {
+                        sh[c] = buf[o + c] + off[o + c];
+                    }
+                    nearest(&sh, 0, j.pv, j.k, j.cc)
+                }
+                None => nearest(buf, o, j.pv, j.k, j.cc),
+            };
             out[y * j.w + x] = p as u16;
             for c in 0..j.cc {
                 e[c] = (buf[o + c] - j.pv[p * j.cc + c]) * strength;
@@ -725,36 +868,71 @@ fn error_diffuse(buf: &mut [f64], j: &Job, kern: (f64, &[(i64, i64, i64)]), serp
     }
 }
 
-fn riemersma(buf: &[f64], j: &Job, strength: f64, out: &mut [u16]) {
+/// Scan paths of spec §7.1 as flat pixel indices.
+fn scan_path(algo: &str, w: usize, h: usize) -> Vec<usize> {
+    let mut path = Vec::with_capacity(w * h);
+    if algo == "spiral-scan" {
+        let mut k = 0i64;
+        let (w, h) = (w as i64, h as i64);
+        loop {
+            let (x0, y0, x1, y1) = (k, k, w - 1 - k, h - 1 - k);
+            if x0 > x1 || y0 > y1 {
+                return path;
+            }
+            let mut push = |x: i64, y: i64| path.push((y * w + x) as usize);
+            for x in x0..=x1 { push(x, y0); }
+            for y in y0 + 1..=y1 { push(x1, y); }
+            if y1 > y0 { for x in (x0..x1).rev() { push(x, y1); } }
+            if x1 > x0 { for y in (y0 + 1..y1).rev() { push(x0, y); } }
+            k += 1;
+        }
+    }
     let mut n = 1usize;
-    while n < j.w || n < j.h {
+    while n < w || n < h {
         n *= 2;
     }
+    for d in 0..n * n {
+        let (mut x, mut y) = (0usize, 0usize);
+        if algo == "z-order" {
+            let mut b = 0;
+            while (1usize << b) < n {
+                x |= ((d >> (2 * b)) & 1) << b;
+                y |= ((d >> (2 * b + 1)) & 1) << b;
+                b += 1;
+            }
+        } else {
+            let (mut t, mut s) = (d, 1usize);
+            while s < n {
+                let rx = 1 & (t >> 1);
+                let ry = 1 & (t ^ rx);
+                if ry == 0 {
+                    if rx == 1 {
+                        x = s - 1 - x;
+                        y = s - 1 - y;
+                    }
+                    std::mem::swap(&mut x, &mut y);
+                }
+                x += s * rx;
+                y += s * ry;
+                t >>= 2;
+                s <<= 1;
+            }
+        }
+        if x < w && y < h {
+            path.push(y * w + x);
+        }
+    }
+    path
+}
+
+/// Error carried along a scan path through a 16-entry weighted queue (spec §7.1).
+fn queue_diffuse(buf: &[f64], j: &Job, strength: f64, out: &mut [u16], path: &[usize]) {
     let rw: Vec<f64> = (0..16).map(|i| (i as f64 + 1.0) / 136.0).collect();
     let mut q = vec![0.0; 16 * j.cc];
     let mut v = vec![0.0; j.cc];
     let mut head = 0usize;
-    for d in 0..n * n {
-        let (mut x, mut y, mut t, mut s) = (0usize, 0usize, d, 1usize);
-        while s < n {
-            let rx = 1 & (t >> 1);
-            let ry = 1 & (t ^ rx);
-            if ry == 0 {
-                if rx == 1 {
-                    x = s - 1 - x;
-                    y = s - 1 - y;
-                }
-                std::mem::swap(&mut x, &mut y);
-            }
-            x += s * rx;
-            y += s * ry;
-            t >>= 2;
-            s <<= 1;
-        }
-        if x >= j.w || y >= j.h {
-            continue;
-        }
-        let o = (y * j.w + x) * j.cc;
+    for &pix in path {
+        let o = pix * j.cc;
         for c in 0..j.cc {
             let mut acc = 0.0;
             for (i, wgt) in rw.iter().enumerate() {
@@ -763,7 +941,7 @@ fn riemersma(buf: &[f64], j: &Job, strength: f64, out: &mut [u16]) {
             v[c] = buf[o + c] + acc;
         }
         let p = nearest(&v, 0, j.pv, j.k, j.cc);
-        out[y * j.w + x] = p as u16;
+        out[pix] = p as u16;
         for c in 0..j.cc {
             q[head * j.cc + c] = (v[c] - j.pv[p * j.cc + c]) * strength;
         }
@@ -820,9 +998,9 @@ fn dot_diffuse(buf: &mut [f64], j: &Job, strength: f64, out: &mut [u16]) {
     }
 }
 
-fn knoll(buf: &[f64], j: &Job, strength: f64, out: &mut [u16]) {
+fn knoll(buf: &[f64], j: &Job, strength: f64, out: &mut [u16], bn: usize) {
     const N: usize = 16;
-    let b8 = bayer(8);
+    let b8 = bayer(bn);
     let lum_p: Vec<f64> = (0..j.k).map(|i| if j.cc == 1 { j.pv[i] } else { lum(j.pv[i * 3], j.pv[i * 3 + 1], j.pv[i * 3 + 2]) }).collect();
     let mut err = vec![0.0; j.cc];
     let mut att = vec![0.0; j.cc];
@@ -842,9 +1020,49 @@ fn knoll(buf: &[f64], j: &Job, strength: f64, out: &mut [u16]) {
                 }
             }
             cand.sort_by(|a, b| lum_p[*a].partial_cmp(&lum_p[*b]).unwrap()); // stable
-            out[y * j.w + x] = cand[(b8[y % 8][x % 8] as usize * N) / 64] as u16;
+            out[y * j.w + x] = cand[(b8[y % bn][x % bn] as usize * N) / (bn * bn)] as u16;
         }
     }
+}
+
+fn rnd(seed_hash: u32, x: u32, y: u32) -> f64 {
+    lowbias32(lowbias32(seed_hash ^ y) ^ x) as f64 / 4294967296.0
+}
+
+/// spec §8 value noise with lattice spacing `sp`.
+fn value_noise(seed_hash: u32, x: usize, y: usize, sp: usize) -> f64 {
+    let (i, jj) = (x / sp, y / sp);
+    let fx = (x - sp * i) as f64 / sp as f64;
+    let fy = (y - sp * jj) as f64 / sp as f64;
+    let sx = fx * fx * (3.0 - 2.0 * fx);
+    let sy = fy * fy * (3.0 - 2.0 * fy);
+    let (i, jj) = (i as u32, jj as u32);
+    let (r00, r10) = (rnd(seed_hash, i, jj), rnd(seed_hash, i + 1, jj));
+    let (r01, r11) = (rnd(seed_hash, i, jj + 1), rnd(seed_hash, i + 1, jj + 1));
+    let a = r00 + (r10 - r00) * sx;
+    let b = r01 + (r11 - r01) * sx;
+    a + (b - a) * sy
+}
+
+fn fract(v: f64) -> f64 {
+    v - v.floor()
+}
+
+/// spec §8 pseudo-angle in [0, 4).
+fn pseudo_angle(dx: f64, dy: f64) -> f64 {
+    if dx == 0.0 && dy == 0.0 {
+        0.0
+    } else if dy >= 0.0 {
+        if dx >= 0.0 { dy / (dx + dy) } else { 1.0 - dx / (-dx + dy) }
+    } else if dx < 0.0 {
+        2.0 - dy / (-dx - dy)
+    } else {
+        3.0 + dx / (dx - dy)
+    }
+}
+
+fn key_of(buf: &[f64], o: usize, cc: usize) -> f64 {
+    if cc == 1 { buf[o] } else { lum(buf[o], buf[o + 1], buf[o + 2]) }
 }
 
 fn threshold_dither(buf: &[f64], j: &Job, s: &Settings, out: &mut [u16]) {
@@ -855,11 +1073,21 @@ fn threshold_dither(buf: &[f64], j: &Job, s: &Settings, out: &mut [u16]) {
     let seed_hash = lowbias32(seed);
     let seed_hash2 = lowbias32(seed ^ 0x9E37_79B9);
     let chan_hash: Vec<u32> = (0..j.cc).map(|c| lowbias32(seed32(s.seed + c as i64))).collect();
+    let oct_hash: Vec<u32> = (0..3).map(|c| lowbias32(seed32(s.seed + c as i64))).collect();
+    let ht = if algo == "rgb-halftone" { get_matrix("halftone-8") } else { None };
+    let eng: Vec<(usize, Vec<f64>)> = if algo == "engrave" {
+        ["crosshatch-8", "diagonal", "lines-h"].iter().map(|id| get_matrix(id).unwrap()).collect()
+    } else {
+        Vec::new()
+    };
     let (cx, cy) = ((j.w as f64 - 1.0) / 2.0, (j.h as f64 - 1.0) / 2.0);
+    let st = s.strength;
     let mut v = vec![0.0; j.cc];
     for y in 0..j.h {
         let row_hash = lowbias32(seed_hash ^ y as u32);
         for x in 0..j.w {
+            let o = (y * j.w + x) * j.cc;
+            let (dx, dy) = (x as f64 - cx, y as f64 - cy);
             let t = if let Some((n, m)) = &mat {
                 m[(y % n) * n + (x % n)]
             } else {
@@ -870,26 +1098,36 @@ fn threshold_dither(buf: &[f64], j: &Job, s: &Settings, out: &mut [u16]) {
                         let f = 52.9829189 * (f - f.floor());
                         f - f.floor()
                     }
-                    "rings" => {
-                        let (dx, dy) = (x as f64 - cx, y as f64 - cy);
-                        let f = (dx * dx + dy * dy).sqrt() / 8.0;
-                        f - f.floor()
-                    }
+                    "rings" => fract((dx * dx + dy * dy).sqrt() / 8.0),
                     "triangular" => {
                         let u1 = lowbias32(row_hash ^ x as u32) as f64 / 4294967296.0;
                         let u2 = lowbias32(lowbias32(seed_hash2 ^ y as u32) ^ x as u32) as f64 / 4294967296.0;
                         (u1 + u2) * 0.5
                     }
+                    "sunburst" => fract(pseudo_angle(dx, dy) * 8.0),
+                    "vortex" => fract((dx * dx + dy * dy).sqrt() / 8.0 + pseudo_angle(dx, dy) / 4.0),
+                    "value-noise" => value_noise(seed_hash, x, y, 8),
+                    "clouds" => (4.0 * value_noise(oct_hash[0], x, y, 32) + 2.0 * value_noise(oct_hash[1], x, y, 16) + value_noise(oct_hash[2], x, y, 8)) / 7.0,
+                    "block-noise" => rnd(seed_hash, (x / 4) as u32, (y / 4) as u32),
+                    "line-noise" => rnd(seed_hash, 0, y as u32),
+                    "column-noise" => rnd(seed_hash, x as u32, 0),
+                    "r2" => fract(0.5 + x as f64 * 0.7548776662466927 + y as f64 * 0.5698402909980532),
+                    "engrave" => {
+                        let kk = key_of(buf, o, j.cc);
+                        let (n, m) = &eng[if kk < 85.0 { 0 } else if kk < 170.0 { 1 } else { 2 }];
+                        m[(y % n) * n + (x % n)]
+                    }
+                    "isolines" => fract(key_of(buf, o, j.cc) / 32.0),
                     _ => 0.5,
                 }
             };
-            let mut off = if algo == "threshold" { 0.0 } else { (t - 0.5) * s.strength * spread };
-            let o = (y * j.w + x) * j.cc;
+            let mut off = if algo == "threshold" { 0.0 } else { (t - 0.5) * st * spread };
             for c in 0..j.cc {
                 if algo == "rgb-noise" {
                     // one independent threshold per channel (spec §8)
-                    let tc = lowbias32(lowbias32(chan_hash[c] ^ y as u32) ^ x as u32) as f64 / 4294967296.0;
-                    off = (tc - 0.5) * s.strength * spread;
+                    off = (rnd(chan_hash[c], x as u32, y as u32) - 0.5) * st * spread;
+                } else if let Some((_, m)) = &ht {
+                    off = (m[((y + 5 * c) % 8) * 8 + ((x + 3 * c) % 8)] - 0.5) * st * spread;
                 }
                 v[c] = buf[o + c] + off;
             }
@@ -898,13 +1136,178 @@ fn threshold_dither(buf: &[f64], j: &Job, s: &Settings, out: &mut [u16]) {
     }
 }
 
+/// spec §7.4: per-value pick offsets for the Floyd–Steinberg variants.
+fn pick_offsets(buf: &[f64], j: &Job, s: &Settings) -> Vec<f64> {
+    let mut offs = vec![0.0; buf.len()];
+    let (w, h, cc) = (j.w, j.h, j.cc);
+    if s.algorithm == "edge-floyd" {
+        for y in 0..h {
+            for x in 0..w {
+                for c in 0..cc {
+                    let mut sum = 0.0;
+                    for dy in -1i64..=1 {
+                        let yy = (y as i64 + dy).clamp(0, h as i64 - 1) as usize;
+                        for dx in -1i64..=1 {
+                            let xx = (x as i64 + dx).clamp(0, w as i64 - 1) as usize;
+                            sum += buf[(yy * w + xx) * cc + c];
+                        }
+                    }
+                    let o = (y * w + x) * cc + c;
+                    offs[o] = (buf[o] - sum / 9.0) * 2.0;
+                }
+            }
+        }
+        return offs;
+    }
+    let spread = spread_of(j.pv, j.k, cc);
+    let sh = lowbias32(seed32(s.seed));
+    let bn = if s.algorithm == "floyd-blue" { get_matrix("blue-noise") } else { None };
+    for y in 0..h {
+        for x in 0..w {
+            let t = match &bn {
+                Some((n, m)) => m[(y % n) * n + (x % n)],
+                None => rnd(sh, x as u32, y as u32),
+            };
+            let off = (t - 0.5) * spread * 0.5;
+            for c in 0..cc {
+                offs[(y * w + x) * cc + c] = off;
+            }
+        }
+    }
+    offs
+}
+
+/// spec §7.5: glitch rearrangements of the working buffer.
+fn glitch(buf: &mut [f64], j: &Job, s: &Settings) {
+    let (w, h, cc) = (j.w, j.h, j.cc);
+    let src = buf.to_vec();
+    if s.algorithm == "row-shift" {
+        let sh = lowbias32(seed32(s.seed));
+        for y in 0..h {
+            let u = rnd(sh, 1, (y / 4) as u32);
+            let d = if u >= 0.5 { (u * w as f64 / 4.0).floor() as i64 } else { 0 };
+            for x in 0..w {
+                let from = (x as i64 - d).rem_euclid(w as i64) as usize;
+                for c in 0..cc {
+                    buf[(y * w + x) * cc + c] = src[(y * w + from) * cc + c];
+                }
+            }
+        }
+        return;
+    }
+    let horiz = s.algorithm == "pixel-sort-h";
+    let (lines, len) = if horiz { (h, w) } else { (w, h) };
+    for l in 0..lines {
+        let pos = |i: usize| if horiz { l * w + i } else { i * w + l };
+        let mut i = 0;
+        while i < len {
+            if key_of(&src, pos(i) * cc, cc) < 64.0 {
+                i += 1;
+                continue;
+            }
+            let mut e = i;
+            while e < len && key_of(&src, pos(e) * cc, cc) >= 64.0 {
+                e += 1;
+            }
+            let run: Vec<usize> = (i..e).map(pos).collect();
+            let mut sorted = run.clone();
+            sorted.sort_by(|a, b| key_of(&src, a * cc, cc).partial_cmp(&key_of(&src, b * cc, cc)).unwrap()); // stable
+            for (r, &from) in run.iter().zip(sorted.iter()) {
+                for c in 0..cc {
+                    buf[r * cc + c] = src[from * cc + c];
+                }
+            }
+            i = e;
+        }
+    }
+}
+
 fn run_algorithm(work: &mut [f64], j: &Job, s: &Settings, idx: &mut [u16]) {
+    let fs = kernel("floyd-steinberg").unwrap();
     match s.algorithm.as_str() {
-        a if kernel(a).is_some() => error_diffuse(work, j, kernel(a).unwrap(), s.serpentine, s.strength, idx),
-        "riemersma" => riemersma(work, j, s.strength, idx),
+        a if kernel(a).is_some() => error_diffuse(work, j, kernel(a).unwrap(), s.serpentine, s.strength, idx, None),
+        "floyd-noise" | "floyd-blue" | "edge-floyd" => {
+            let offs = pick_offsets(work, j, s);
+            error_diffuse(work, j, fs, s.serpentine, s.strength, idx, Some(&offs));
+        }
+        "pixel-sort-h" | "pixel-sort-v" | "row-shift" => {
+            glitch(work, j, s);
+            error_diffuse(work, j, fs, s.serpentine, s.strength, idx, None);
+        }
+        a @ ("riemersma" | "z-order" | "spiral-scan") => queue_diffuse(work, j, s.strength, idx, &scan_path(a, j.w, j.h)),
         "dot-diffusion" => dot_diffuse(work, j, s.strength, idx),
-        "knoll-8" => knoll(work, j, s.strength, idx),
+        "knoll-8" => knoll(work, j, s.strength, idx, 8),
+        "knoll-4" => knoll(work, j, s.strength, idx, 4),
         _ => threshold_dither(work, j, s, idx),
+    }
+}
+
+/// spec §12: flat triangles over a jittered grid (experimental).
+fn low_poly(buf: &mut [f64], w: usize, h: usize, c: usize, seed: i64) {
+    let (gw, gh) = (w.div_ceil(c), h.div_ceil(c));
+    let jit = (c / 3) as i64;
+    let sh = lowbias32(seed32(seed));
+    let nv = (gw + 1) * (gh + 1);
+    let (mut vx, mut vy, mut diag) = (vec![0i64; nv], vec![0i64; nv], vec![0u32; nv]);
+    for j in 0..=gh {
+        for i in 0..=gw {
+            let hv = lowbias32(lowbias32(sh ^ j as u32) ^ i as u32);
+            let vi = j * (gw + 1) + i;
+            let jx = if i > 0 && i < gw { (hv & 0xFFFF) as i64 % (2 * jit + 1) - jit } else { 0 };
+            let jy = if j > 0 && j < gh { (hv >> 16) as i64 % (2 * jit + 1) - jit } else { 0 };
+            vx[vi] = 2 * ((i * c) as i64 + jx);
+            vy[vi] = 2 * ((j * c) as i64 + jy);
+            diag[vi] = lowbias32(hv) & 1;
+        }
+    }
+    let inside = |a: usize, b: usize, d: usize, px: i64, py: i64| {
+        let e0 = (vx[b] - vx[a]) * (py - vy[a]) - (vy[b] - vy[a]) * (px - vx[a]);
+        let e1 = (vx[d] - vx[b]) * (py - vy[b]) - (vy[d] - vy[b]) * (px - vx[b]);
+        let e2 = (vx[a] - vx[d]) * (py - vy[d]) - (vy[a] - vy[d]) * (px - vx[d]);
+        (e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0)
+    };
+    const ORDER: [(i64, i64); 9] = [(0, 0), (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
+    let mut tri = vec![-1i64; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (2 * x as i64 + 1, 2 * y as i64 + 1);
+            let (qi, qj) = ((x / c) as i64, (y / c) as i64);
+            for &(di, dj) in &ORDER {
+                let (ii, jj) = (qi + di, qj + dj);
+                if ii < 0 || jj < 0 || ii >= gw as i64 || jj >= gh as i64 {
+                    continue;
+                }
+                let a = jj as usize * (gw + 1) + ii as usize;
+                let (b, cc, d) = (a + 1, a + gw + 1, a + gw + 2);
+                let base = 2 * (jj * gw as i64 + ii);
+                let id = if diag[a] == 0 {
+                    if inside(a, b, d, px, py) { base } else if inside(a, d, cc, px, py) { base + 1 } else { -1 }
+                } else if inside(a, b, cc, px, py) { base } else if inside(b, d, cc, px, py) { base + 1 } else { -1 };
+                if id >= 0 {
+                    tri[y * w + x] = id;
+                    break;
+                }
+            }
+        }
+    }
+    let nt = 2 * gw * gh;
+    let (mut sum, mut cnt) = (vec![0.0; nt * 3], vec![0.0; nt]);
+    for (i, &t) in tri.iter().enumerate() {
+        if t < 0 {
+            continue;
+        }
+        for ch in 0..3 {
+            sum[t as usize * 3 + ch] += buf[i * 3 + ch];
+        }
+        cnt[t as usize] += 1.0;
+    }
+    for (i, &t) in tri.iter().enumerate() {
+        if t < 0 {
+            continue;
+        }
+        for ch in 0..3 {
+            buf[i * 3 + ch] = sum[t as usize * 3 + ch] / cnt[t as usize];
+        }
     }
 }
 
@@ -939,6 +1342,9 @@ fn one_pass(img: &Image, s: &Settings) -> Result<(Image, Vec<[u8; 3]>, Option<St
     let (mut buf, w2, h2) = downscale(src, w, h, cell);
     let n = w2 * h2;
     adjust(&mut buf, s, w2, h2);
+    if s.lowpoly >= 2 {
+        low_poly(&mut buf, w2, h2, s.lowpoly, s.seed);
+    }
     let original = s.color_mode == ColorMode::Original;
     let pal = if original { Vec::new() } else if s.adaptive >= 2 { median_cut(&buf, n, s.adaptive) } else { resolve_palette(&s.palette)? };
     let k = pal.len();
@@ -948,10 +1354,12 @@ fn one_pass(img: &Image, s: &Settings) -> Result<(Image, Vec<[u8; 3]>, Option<St
     let lumf = |b: &[f64], i: usize| lum(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]);
 
     if s.ascii {
-        // spec §10: dither cell luminance against 10 glyph levels
-        let levels: Vec<f64> = (0..10).map(|i| 255.0 * i as f64 / 9.0).collect();
+        // spec §10: dither cell luminance against one level per ramp character
+        let ramp: Vec<char> = s.chars.chars().collect();
+        let nl = ramp.len();
+        let levels: Vec<f64> = (0..nl).map(|i| 255.0 * i as f64 / (nl - 1) as f64).collect();
         let mut work: Vec<f64> = (0..n).map(|i| lumf(&buf, i)).collect();
-        run_algorithm(&mut work, &Job { w: w2, h: h2, cc: 1, pv: &levels, k: 10 }, s, &mut idx);
+        run_algorithm(&mut work, &Job { w: w2, h: h2, cc: 1, pv: &levels, k: nl }, s, &mut idx);
         let lums: Vec<f64> = pal.iter().map(|p| lum(p[0] as f64, p[1] as f64, p[2] as f64)).collect();
         let (mut lo, mut hi) = (0, 0);
         for i in 1..k {
@@ -965,7 +1373,7 @@ fn one_pass(img: &Image, s: &Settings) -> Result<(Image, Vec<[u8; 3]>, Option<St
             ColorMode::Rgb => pal[nearest(&buf, i * 3, &prgb, k, 3)],
             ColorMode::Luminance => pal[hi],
         }).collect();
-        let glyphs = &font().glyphs;
+        let glyphs: Vec<[u8; 8]> = ramp.iter().map(|&ch| font().glyphs[ch as usize - 32]).collect();
         for y in 0..h {
             let (cy, gy) = (y / cell, (y % cell) / sc);
             for x in 0..w {
@@ -978,8 +1386,7 @@ fn one_pass(img: &Image, s: &Settings) -> Result<(Image, Vec<[u8; 3]>, Option<St
                 out[jj + 3] = src[jj + 3];
             }
         }
-        let chars = &font().chars;
-        text = Some(idx.chunks(w2).map(|row| row.iter().map(|&i| chars[i as usize]).collect::<String>()).collect::<Vec<_>>().join("\n"));
+        text = Some(idx.chunks(w2).map(|row| row.iter().map(|&i| ramp[i as usize]).collect::<String>()).collect::<Vec<_>>().join("\n"));
     } else if original {
         // spec §9: pixelate in the image's own colors
         for y in 0..h {
@@ -1013,6 +1420,94 @@ fn one_pass(img: &Image, s: &Settings) -> Result<(Image, Vec<[u8; 3]>, Option<St
     Ok((Image { width: w, height: h, data: out }, pal, text))
 }
 
+/// spec §13 color groups: median cut of the source at scale 1.
+fn group_colors(img: &Image, n: usize) -> Vec<[u8; 3]> {
+    let (buf, w, h) = downscale(&img.data, img.width, img.height, 1);
+    median_cut(&buf, w * h, n)
+}
+
+/// Detect `n` (2-16) color groups in an image, for layer UIs. Returns hex colors.
+pub fn detect_groups(img: &Image, n: usize) -> Vec<String> {
+    group_colors(img, n.clamp(2, 16)).into_iter().map(to_hex).collect()
+}
+
+fn in_range(v: f64, lo: f64, hi: f64) -> bool {
+    if lo <= hi { v >= lo && v <= hi } else { v >= lo || v <= hi }
+}
+
+/// spec §13: composite each layer's own pass (on the source) where its cells are selected.
+fn apply_layers(out: &mut Image, src: &Image, layers: &[Layer]) -> Result<(), String> {
+    let (w, h) = (src.width, src.height);
+    let mut group_cache: Vec<(usize, Vec<f64>)> = Vec::new();
+    for lay in layers {
+        let r = &lay.recipe;
+        let ss = if r.ascii { 8 * r.scale } else { r.scale };
+        let (o_img, _, _) = one_pass(src, r)?;
+        let (m, cw, ch) = downscale(&src.data, w, h, ss);
+        let lums: Vec<f64> = (0..cw * ch).map(|i| lum(m[i * 3], m[i * 3 + 1], m[i * 3 + 2])).collect();
+        let groups: Option<Vec<f64>> = if lay.select == Select::Group {
+            if !group_cache.iter().any(|(n, _)| *n == lay.groups) {
+                let g: Vec<f64> = group_colors(src, lay.groups).iter().flat_map(|c| c.map(|v| v as f64)).collect();
+                group_cache.push((lay.groups, g));
+            }
+            group_cache.iter().find(|(n, _)| *n == lay.groups).map(|(_, g)| g.clone())
+        } else {
+            None
+        };
+        let mut sel = vec![false; cw * ch];
+        for y in 0..ch {
+            for x in 0..cw {
+                let i = y * cw + x;
+                sel[i] = match lay.select {
+                    Select::Luminance => in_range(lums[i], lay.min, lay.max),
+                    Select::Edge => {
+                        let (xa, xb) = (x.saturating_sub(1), (x + 1).min(cw - 1));
+                        let (ya, yb) = (y.saturating_sub(1), (y + 1).min(ch - 1));
+                        let p = |px: usize, py: usize| lums[py * cw + px];
+                        let gx = (p(xb, ya) + 2.0 * p(xb, y) + p(xb, yb)) - (p(xa, ya) + 2.0 * p(xa, y) + p(xa, yb));
+                        let gy = (p(xa, yb) + 2.0 * p(x, yb) + p(xb, yb)) - (p(xa, ya) + 2.0 * p(x, ya) + p(xb, ya));
+                        in_range((gx.abs() + gy.abs()) / 8.0, lay.min, lay.max)
+                    }
+                    Select::Hue => {
+                        let (rr, gg, bb) = (m[i * 3], m[i * 3 + 1], m[i * 3 + 2]);
+                        let mx = rr.max(gg).max(bb);
+                        let mn = rr.min(gg).min(bb);
+                        let d = mx - mn;
+                        if d < 8.0 {
+                            false
+                        } else {
+                            let v = if mx == rr {
+                                let v = (gg - bb) / d;
+                                if v < 0.0 { v + 6.0 } else { v }
+                            } else if mx == gg {
+                                (bb - rr) / d + 2.0
+                            } else {
+                                (rr - gg) / d + 4.0
+                            };
+                            in_range(60.0 * v, lay.min, lay.max)
+                        }
+                    }
+                    Select::Group => {
+                        let g = groups.as_ref().unwrap();
+                        let gk = g.len() / 3;
+                        lay.group < gk && nearest(&m, i * 3, g, gk, 3) == lay.group
+                    }
+                };
+            }
+        }
+        for y in 0..h {
+            let row = (y / ss) * cw;
+            for x in 0..w {
+                if sel[row + x / ss] {
+                    let jj = (y * w + x) * 4;
+                    out.data[jj..jj + 3].copy_from_slice(&o_img.data[jj..jj + 3]);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dither an RGBA image with a recipe (any JSON value; see spec §1).
 pub fn dither(img: &Image, recipe: &Value) -> Result<DitherResult, String> {
     let t0 = Instant::now();
@@ -1021,6 +1516,9 @@ pub fn dither(img: &Image, recipe: &Value) -> Result<DitherResult, String> {
         return Err("OpenDither: expected RGBA image data".into());
     }
     let (mut image, mut pal, mut text) = one_pass(img, &s)?;
+    if !s.layers.is_empty() {
+        apply_layers(&mut image, img, &s.layers)?;
+    }
     for p in &s.then {
         // layered recipes (spec §11)
         (image, pal, text) = one_pass(&image, p)?;
