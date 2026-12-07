@@ -15,6 +15,11 @@ pytest
 OPENDITHER_NO_NUMBA=1 pytest     # also test the pure-Python engine
 ```
 
+```bash
+# Rust (Windows first)
+cd rust && cargo test --release
+```
+
 ## Changing the algorithms
 
 The spec in [`spec/ALGORITHMS.md`](spec/ALGORITHMS.md) is the source of truth. If you change how
@@ -30,7 +35,8 @@ Pure refactors and UI changes must not change `spec/test-vectors.json`.
 ## Adding a palette
 
 Add it to `spec/palettes.json`, `js/src/opendither.js` (`PALETTES`) and
-`python/opendither/palettes.py`. The tests check that all three match.
+`python/opendither/palettes.py`. The tests check that they match. The Rust engine reads the spec
+files directly at compile time, so it needs no copy.
 
 ## Porting to a new language
 

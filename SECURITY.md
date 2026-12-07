@@ -14,7 +14,7 @@ Images, recipe files, pasted palettes and `<open-dither>` attributes are treated
   sent anywhere. User text (file names, recipes, palettes) is never inserted as HTML.
 - **Recipes**: parsed as JSON, never evaluated. Every value is validated or clamped, unknown keys
   are ignored, and palettes are limited to 256 colors so a recipe cannot request unbounded work.
-- **Desktop app and CLI**: refuse decompression-bomb images (over ~89 megapixels), show file names
+- **Desktop apps and CLIs** (Python and Rust): refuse decompression-bomb images (over ~89 megapixels), show file names
   and errors as plain text, and never execute code from files.
 - **Website component**: reads only its own attributes. Cross-origin images without CORS headers
   are shown undithered rather than failing.
