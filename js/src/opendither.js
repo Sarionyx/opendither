@@ -739,7 +739,7 @@
     var ht = algo === 'rgb-halftone' ? getMatrix('halftone-8') : null;
     var eng = algo === 'engrave' ? [getMatrix('crosshatch-8'), getMatrix('diagonal'), getMatrix('lines-h')] : null;
     var cx = (w - 1) / 2, cy = (h - 1) / 2;
-    var v = new Float64Array(C), scale = s.strength * spread;
+    var v = new Float64Array(C), st = s.strength;
     for (var y = 0; y < h; y++) {
       var rowHash = lowbias32((seedHash ^ y) >>> 0);
       for (var x = 0; x < w; x++) {
@@ -767,12 +767,12 @@
         }
         else if (algo === 'isolines') t = fract(keyOf(buf, o, C) / 32);
         else t = 0.5;
-        var off = algo === 'threshold' ? 0 : (t - 0.5) * scale;
+        var off = algo === 'threshold' ? 0 : (t - 0.5) * st * spread;
         for (c = 0; c < C; c++) {
           if (algo === 'rgb-noise') { // one independent threshold per channel (spec §8)
-            off = (rnd(chanHash[c], x, y) - 0.5) * scale;
+            off = (rnd(chanHash[c], x, y) - 0.5) * st * spread;
           } else if (ht) {
-            off = (ht.t[((y + 5 * c) % 8) * 8 + ((x + 3 * c) % 8)] - 0.5) * scale;
+            off = (ht.t[((y + 5 * c) % 8) * 8 + ((x + 3 * c) % 8)] - 0.5) * st * spread;
           }
           v[c] = buf[o + c] + off;
         }
