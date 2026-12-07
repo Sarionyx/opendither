@@ -18,7 +18,7 @@
   // ------------------------------------------------------------------ state
   var state = {
     settings: Object.assign({}, OD.defaults),
-    presetId: '1-bit',
+    presetId: '1-bit', frame: 0, imageId: 0,
     colors: OD.palettes[0].colors.slice(),
     extracted: null,
     image: null, name: 'Untitled', result: null,
@@ -53,6 +53,7 @@
     } catch (e) { worker = null; engine = 'main thread'; }
   }
 
+  /** The panel's recipe (what Save Recipe and the Recipe tab show). */
   function recipe() {
     var s = Object.assign({}, state.settings);
     s.palette = state.presetId || state.colors.slice();
@@ -63,8 +64,10 @@
     if (!state.image) return;
     if (busy) { pending = true; return; }
     busy = true;
-    var id = ++jobId, settings = recipe();
-    var t = setTimeout(function () { el.busy.hidden = false; }, 120);
+    var id = ++jobId, settings = frameRecipe();
+    state.frame = (state.frame + 1) | 0;
+    // live sources render continuously: the spinner would only flicker
+    var t = state.live || animating() ? 0 : setTimeout(function () { el.busy.hidden = false; }, 120);
     var done = function (msg) { clearTimeout(t); el.busy.hidden = true; return msg; };
     if (worker) {
       worker.__done = done;
@@ -145,7 +148,8 @@
     function commit(display) {
       display = Math.min(o.max, Math.max(o.min, Number(display)));
       if (!isFinite(display)) return;
-      set(o.key, o.toSetting ? o.toSetting(display) : display / mult);
+      var v = o.toSetting ? o.toSetting(display) : display / mult;
+      if (o.onSet) o.onSet(o.key, v); else set(o.key, v);
     }
     range.addEventListener('input', function () { commit(range.value); });
     numIn.addEventListener('change', function () { commit(numIn.value); });
@@ -156,7 +160,9 @@
         commit(Number(numIn.value) + (e.key === 'ArrowUp' ? st : -st));
       }
     });
-    label.addEventListener('dblclick', function () { set(o.key, OD.defaults[o.key]); });
+    label.addEventListener('dblclick', function () {
+      if (o.onSet) o.onSet(o.key, o.def); else set(o.key, OD.defaults[o.key]);
+    });
     label.addEventListener('pointerdown', function (e) {
       label.setPointerCapture(e.pointerId);
       var startX = e.clientX, start = Number(range.value), per = (o.max - o.min) / 240;
@@ -169,7 +175,7 @@
       label.addEventListener('pointerup', up);
     });
     onSync(function () {
-      var v = state.settings[o.key];
+      var v = (o.store || state.settings)[o.key];
       var d = o.toDisplay ? o.toDisplay(v) : v * mult;
       range.value = d;
       numIn.value = Number(d).toFixed(decimals);
@@ -193,8 +199,22 @@
     return row;
   }
 
-  function isDiffusion() { return !!OD.kernels[state.settings.algorithm]; }
-  function algoName(id) { var a = OD.algorithms.filter(function (x) { return x.id === id; })[0]; return a ? a.name : id; }
+  function algoInfo(id) { return OD.algorithms.filter(function (x) { return x.id === id; })[0] || { id: id, name: id, group: '' }; }
+  function algoName(id) { return algoInfo(id).name; }
+  function isDiffusion() {
+    var a = state.settings.algorithm;
+    return !!OD.kernels[a] || algoInfo(a).group === 'Glitch' || /^(floyd-noise|floyd-blue|edge-floyd)$/.test(a);
+  }
+  var SEEDED = /^(random|triangular|rgb-noise|floyd-noise|value-noise|clouds|block-noise|line-noise|column-noise|row-shift)$/;
+  function usesSeed() { return SEEDED.test(state.settings.algorithm) || state.settings.lowpoly >= 2; }
+  function algoSelect() {
+    var sel = h('select'), groups = {};
+    OD.algorithms.forEach(function (a) {
+      if (!groups[a.group]) { groups[a.group] = h('optgroup', { label: a.group }); sel.appendChild(groups[a.group]); }
+      groups[a.group].appendChild(h('option', { value: a.id, text: a.name }));
+    });
+    return sel;
+  }
 
   function buildPanel() {
     // ---- Dither
@@ -208,19 +228,14 @@
     s0.appendChild(looksBox);
 
     var s1 = section('Dither');
-    var algoSel = h('select');
-    var groups = {};
-    OD.algorithms.forEach(function (a) {
-      if (!groups[a.group]) { groups[a.group] = h('optgroup', { label: a.group }); algoSel.appendChild(groups[a.group]); }
-      groups[a.group].appendChild(h('option', { value: a.id, text: a.name }));
-    });
+    var algoSel = algoSelect();
     algoSel.addEventListener('change', function () { set('algorithm', algoSel.value); });
     s1.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Algorithm' }), algoSel]));
     onSync(function () { algoSel.value = state.settings.algorithm; });
 
     slider(s1, {
       key: 'strength', label: 'Strength', min: 0, max: 200, step: 1, mult: 100,
-      labelFn: function () { return isDiffusion() || /riemersma|dot-diffusion|knoll/.test(state.settings.algorithm) ? 'Diffusion %' : 'Spread %'; },
+      labelFn: function () { return isDiffusion() || /riemersma|z-order|spiral-scan|dot-diffusion|knoll/.test(state.settings.algorithm) ? 'Diffusion %' : 'Spread %'; },
       enabled: function () { return state.settings.algorithm !== 'threshold'; }
     });
     checkbox(s1, { key: 'serpentine', text: 'Serpentine scan', visible: isDiffusion });
@@ -232,7 +247,7 @@
     s1.appendChild(seedRow);
     seedIn.addEventListener('change', function () { set('seed', Math.trunc(Number(seedIn.value) || 0)); });
     seedBtn.addEventListener('click', function () { set('seed', Math.floor(Math.random() * 1e6)); });
-    onSync(function () { seedIn.value = state.settings.seed; seedRow.hidden = !/^(random|triangular|rgb-noise)$/.test(state.settings.algorithm); });
+    onSync(function () { seedIn.value = state.settings.seed; seedRow.hidden = !usesSeed(); });
 
     // ---- Adjustments
     var resetAdj = h('span', { class: 'extra', text: 'Reset', title: 'Reset adjustments', style: 'cursor:pointer' });
@@ -292,10 +307,23 @@
       labelFn: function () { return state.settings.adaptive ? 'Adaptive' : 'Adaptive (off)'; }
     });
 
+    buildLayers();
+    buildAnimate();
+
     // ---- Output
     var s4 = section('Output');
     slider(s4, { key: 'scale', label: 'Pixel Size', min: 1, max: 32, step: 1, labelFn: function () { return state.settings.ascii ? 'Cell Size' : 'Pixel Size'; } });
     checkbox(s4, { key: 'ascii', text: 'ASCII art (export .txt for the text)' });
+    var charsIn = h('input', { type: 'text', spellcheck: 'false', maxlength: 64, title: 'Characters from dark to light (printable ASCII, 2 to 64)' });
+    var charsRow = h('div', { class: 'field' }, [h('label', { text: 'Characters' }), charsIn]);
+    s4.appendChild(charsRow);
+    charsIn.addEventListener('change', function () { set('chars', OD.normalizeSettings({ chars: charsIn.value }).chars); });
+    onSync(function () { if (document.activeElement !== charsIn) charsIn.value = state.settings.chars; charsRow.hidden = !state.settings.ascii; });
+    slider(s4, {
+      key: 'lowpoly', label: 'Low-poly', min: 0, max: 64, step: 1,
+      toSetting: function (d) { return d < 2 ? 0 : d; },
+      labelFn: function () { return state.settings.lowpoly ? 'Low-poly (beta)' : 'Low-poly (off)'; }
+    });
     var passInfo = h('span', { class: 'hint' }), passDrop = h('button', { class: 'btn small', text: 'Remove' });
     var passRow = h('div', { class: 'field' }, [h('label', { text: 'Passes' }), h('div', { class: 'row', style: 'justify-content:space-between' }, [passInfo, passDrop])]);
     passDrop.title = 'Layered passes come from recipes and Looks; edit them in the Recipe tab';
@@ -315,6 +343,280 @@
     onSync(updateRecipeBox);
     onSync(updateStatus);
     onSync(updateSwatchStack);
+  }
+
+  // ------------------------------------------------------------------ layers (spec §13)
+  var SELECT_TYPES = [['luminance', 'Brightness'], ['edge', 'Edges'], ['hue', 'Hue'], ['group', 'Color group']];
+  var SELECT_RANGES = { luminance: [0, 127], edge: [24, 255], hue: [0, 60] };
+  // one distinct style per detected layer
+  var DETECT_STYLES = ['bayer-8', 'halftone-8', 'lines-h', 'floyd-steinberg', 'crosshatch-8', 'blue-noise', 'dots-offset-8', 'atkinson',
+    'diagonal', 'cluster-8', 'waves-16', 'stucki', 'weave-8', 'lines-v', 'bricks-8', 'r2'];
+  var layersBox, layersShown = null, groupCache = {};
+
+  function basePalette() { return state.presetId || state.colors.slice(); }
+  function baseStyle(algo) {
+    return { algorithm: algo, colorMode: state.settings.colorMode, palette: basePalette(), adaptive: state.settings.adaptive };
+  }
+  function groupSwatches(n) {
+    if (!state.image) return [];
+    var k = state.imageId + ':' + n;
+    return groupCache[k] || (groupCache[k] = OD.detectGroups(state.image, n));
+  }
+  function setLayers(layers) { set('layers', layers.slice(0, 8)); }
+  function editLayer(i, patch) {
+    var layers = state.settings.layers.slice();
+    layers[i] = Object.assign({}, layers[i], patch);
+    setLayers(layers);
+  }
+  function editLayerRecipe(i, patch) { editLayer(i, { recipe: Object.assign({}, state.settings.layers[i].recipe, patch) }); }
+
+  function buildLayers() {
+    var add = h('span', { class: 'extra', text: '+ Add', title: 'Add a layer', style: 'cursor:pointer' });
+    add.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if ((state.settings.layers || []).length >= 8) return toast('8 layers at most');
+      setLayers((state.settings.layers || []).concat([{ select: 'luminance', min: 0, max: 127, recipe: baseStyle('bayer-8') }]));
+    });
+    var s = section('Layers', add);
+    var nSel = h('select', { title: 'How many layers to detect' });
+    for (var n = 2; n <= 8; n++) nSel.appendChild(h('option', { value: n, text: String(n) }));
+    nSel.value = 4;
+    var byColor = h('button', { class: 'btn small', text: 'Colors', title: 'One layer per main color of the image' });
+    var byTone = h('button', { class: 'btn small', text: 'Tones', title: 'One layer per brightness band' });
+    byColor.addEventListener('click', function () {
+      var k = Number(nSel.value), layers = [];
+      for (var g = 0; g < k; g++) layers.push({ select: 'group', groups: k, group: g, recipe: baseStyle(DETECT_STYLES[g]) });
+      setLayers(layers);
+    });
+    byTone.addEventListener('click', function () {
+      var k = Number(nSel.value), layers = [];
+      for (var b = 0; b < k; b++) {
+        layers.push({ select: 'luminance', min: Math.round(256 * b / k), max: Math.round(256 * (b + 1) / k) - 1, recipe: baseStyle(DETECT_STYLES[b]) });
+      }
+      setLayers(layers);
+    });
+    nSel.style.width = '44px';
+    s.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Detect' }), h('div', { class: 'row', style: 'justify-content:flex-start;gap:4px' }, [nSel, byColor, byTone])]));
+    layersBox = h('div', { class: 'layers' });
+    s.appendChild(layersBox);
+    onSync(renderLayers);
+  }
+
+  function styleSelect() {
+    var sel = h('select'), looks = h('optgroup', { label: 'Looks' });
+    OD.looks.forEach(function (l) { looks.appendChild(h('option', { value: 'look:' + l.id, text: l.name })); });
+    sel.appendChild(looks);
+    var algos = algoSelect();
+    $$('optgroup', algos).forEach(function (g) {
+      $$('option', g).forEach(function (o) { o.value = 'algo:' + o.value; });
+      sel.appendChild(g);
+    });
+    return sel;
+  }
+
+  function renderLayers() {
+    var layers = state.settings.layers || [], key = JSON.stringify(layers) + '|' + state.imageId;
+    if (key === layersShown) return;
+    layersShown = key;
+    layersBox.innerHTML = '';
+    if (!layers.length) layersBox.appendChild(h('p', { class: 'hint', text: 'No layers: the base settings cover the whole image. Detect or add layers to give parts of the image their own style.' }));
+    layers.forEach(function (L, i) { layersBox.appendChild(layerCard(L, i)); });
+  }
+
+  function layerCard(L, i) {
+    var n = OD.normalizeSettings({ layers: [L] }).layers[0], raw = L.recipe || {};
+    var typeSel = h('select');
+    SELECT_TYPES.forEach(function (t) { typeSel.appendChild(h('option', { value: t[0], text: t[1] })); });
+    typeSel.value = n.select;
+    typeSel.addEventListener('change', function () {
+      var v = typeSel.value, r = SELECT_RANGES[v] || [0, 255];
+      editLayer(i, { select: v, min: r[0], max: r[1], groups: 4, group: 0 });
+    });
+    var del = h('button', { class: 'icon-btn', text: '×', title: 'Remove layer' });
+    del.addEventListener('click', function () { var ls = state.settings.layers.slice(); ls.splice(i, 1); setLayers(ls); });
+    var rows = [h('div', { class: 'layer-head' }, [h('span', { class: 'layer-n', text: String(i + 1) }), typeSel, del])];
+
+    if (n.select === 'group') {
+      var cnt = h('select', { title: 'Number of color groups' });
+      for (var g = 2; g <= 16; g++) cnt.appendChild(h('option', { value: g, text: String(g) }));
+      cnt.value = n.groups; cnt.style.width = '44px';
+      cnt.addEventListener('change', function () { editLayer(i, { groups: Number(cnt.value), group: 0 }); });
+      var sw = h('div', { class: 'groups' });
+      var cols = groupSwatches(n.groups);
+      cols.forEach(function (c, k) {
+        var b = h('button', { class: 'sw' + (k === n.group ? ' on' : ''), style: 'background:' + c, title: 'Group ' + (k + 1) + ' ' + c });
+        b.addEventListener('click', function () { editLayer(i, { group: k }); });
+        sw.appendChild(b);
+      });
+      if (!cols.length) sw.appendChild(h('span', { class: 'hint', text: 'group ' + (n.group + 1) }));
+      rows.push(h('div', { class: 'field' }, [h('label', { text: 'Group' }), h('div', { class: 'row', style: 'justify-content:flex-start;gap:6px' }, [cnt, sw])]));
+    } else {
+      var top = n.select === 'hue' ? 360 : 255;
+      var lo = h('input', { type: 'number', min: 0, max: top, step: 1, value: n.min });
+      var hi = h('input', { type: 'number', min: 0, max: top, step: 1, value: n.max });
+      lo.style.width = hi.style.width = '52px';
+      var commit = function () { editLayer(i, { min: Number(lo.value) || 0, max: Number(hi.value) || 0 }); };
+      lo.addEventListener('change', commit); hi.addEventListener('change', commit);
+      rows.push(h('div', { class: 'field', title: 'Cells between min and max. If min is above max, the range wraps around.' },
+        [h('label', { text: n.select === 'hue' ? 'Hue (°)' : 'Range' }), h('div', { class: 'row', style: 'justify-content:flex-start;gap:6px' }, [lo, '–', hi])]));
+    }
+
+    var style = styleSelect();
+    style.value = typeof raw.look === 'string' ? 'look:' + raw.look : 'algo:' + n.recipe.algorithm;
+    style.addEventListener('change', function () {
+      var v = style.value, r = v.indexOf('look:') === 0 ? { look: v.slice(5) } : baseStyle(v.slice(5));
+      if (raw.scale !== undefined) r.scale = raw.scale;
+      if (raw.ascii !== undefined) r.ascii = raw.ascii;
+      editLayer(i, { recipe: r });
+    });
+    rows.push(h('div', { class: 'field' }, [h('label', { text: 'Style' }), style]));
+
+    var size = h('input', { type: 'number', min: 1, max: 64, step: 1, value: n.recipe.scale, title: 'Pixel size of this layer' });
+    size.style.width = '52px';
+    size.addEventListener('change', function () { editLayerRecipe(i, { scale: Math.max(1, Math.min(64, Math.trunc(Number(size.value) || 1))) }); });
+    var sym = h('input', { type: 'checkbox' });
+    sym.checked = n.recipe.ascii;
+    sym.addEventListener('change', function () { editLayerRecipe(i, { ascii: sym.checked }); });
+    rows.push(h('div', { class: 'field' }, [h('label', { text: 'Pixel Size' }), h('div', { class: 'row', style: 'justify-content:flex-start;gap:10px' },
+      [size, h('label', { class: 'check' }, [sym, h('span', { class: 'box' }), 'Symbols'])])]));
+    return h('div', { class: 'layer' }, rows);
+  }
+
+  // ------------------------------------------------------------------ animate: sound reactive, pulse, boil
+  var TARGETS = [
+    ['scale', 'Pixel size', function (v, L) { return v + Math.round(L * 15); }],
+    ['strength', 'Strength', function (v, L) { return v + L; }],
+    ['brightness', 'Brightness', function (v, L) { return v + L * 80; }],
+    ['contrast', 'Contrast', function (v, L) { return v + L * 80; }],
+    ['gamma', 'Gamma', function (v, L) { return v * (1 + L * 2); }],
+    ['lowpoly', 'Low-poly', function (v, L) { var p = Math.round(v + L * 40); return p < 2 ? 0 : p; }],
+    ['seed', 'Seed', function (v, L) { return v + Math.round(L * 1000); }],
+    ['invert', 'Flash (invert)', function (v, L) { return L > 0.5 ? !v : v; }]
+  ];
+  state.anim = { source: 'off', target: 'scale', amount: 0.6, bpm: 120, boil: false, level: 0 };
+  var audio = null; // { ctx, mic: {stream, node, analyser}, media: {node, analyser}, dest }
+
+  function animating() { return state.anim.source !== 'off' || state.anim.boil; }
+
+  /** The recipe sent to the renderer: the panel's settings plus this frame's animation. */
+  function frameRecipe() {
+    var s = recipe(), a = state.anim;
+    if (a.source !== 'off') {
+      var t = TARGETS.filter(function (x) { return x[0] === a.target; })[0];
+      s[a.target] = t[2](s[a.target], a.level * a.amount);
+    }
+    if (a.boil) s.seed = (s.seed + state.frame) | 0;
+    return s;
+  }
+
+  function audioCtx() {
+    if (!audio) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      var ctx = new AC();
+      audio = { ctx: ctx, dest: ctx.createMediaStreamDestination(), mic: null, media: null };
+    }
+    if (audio.ctx.state === 'suspended') audio.ctx.resume();
+    return audio;
+  }
+  function analyserFor(node) {
+    var an = audio.ctx.createAnalyser();
+    an.fftSize = 1024;
+    node.connect(an);
+    return { node: node, analyser: an, buf: new Float32Array(an.fftSize) };
+  }
+  function startMic() {
+    if (audio && audio.mic) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('The microphone needs https or localhost'); setAnim('source', 'off'); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(function (stream) {
+      if (state.anim.source !== 'mic' || !audioCtx()) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      audio.mic = analyserFor(audio.ctx.createMediaStreamSource(stream));
+      audio.mic.stream = stream;
+    }, function (err) { toast('Microphone unavailable: ' + ((err && err.name) || err)); setAnim('source', 'off'); });
+  }
+  function stopMic() {
+    if (!audio || !audio.mic) return;
+    audio.mic.stream.getTracks().forEach(function (t) { t.stop(); });
+    audio.mic.node.disconnect();
+    audio.mic = null;
+  }
+  /** A video's sound plays through the audio graph so it can drive the animation and be recorded. */
+  // Only once the audio context runs: a video routed into a suspended context stalls.
+  function attachMediaAudio(video) {
+    if (!audioCtx()) return;
+    audio.ctx.resume().then(function () {
+      if (!state.live || state.live.video !== video || audio.media) return;
+      try {
+        var node = audio.ctx.createMediaElementSource(video);
+        node.connect(audio.ctx.destination);
+        node.connect(audio.dest);
+        audio.media = analyserFor(node);
+      } catch (e) { audio.media = null; }
+    });
+  }
+  function detachMediaAudio() {
+    if (audio && audio.media) { audio.media.node.disconnect(); audio.media = null; }
+  }
+
+  function updateLevel(now) {
+    var a = state.anim, raw = 0;
+    if (a.source === 'pulse') {
+      var phase = (now / 1000 * a.bpm / 60) % 1;
+      raw = Math.exp(-phase * 5);
+    } else {
+      var src = audio && (a.source === 'mic' ? audio.mic : a.source === 'media' ? audio.media : null);
+      if (src) {
+        src.analyser.getFloatTimeDomainData(src.buf);
+        var sum = 0;
+        for (var i = 0; i < src.buf.length; i++) sum += src.buf[i] * src.buf[i];
+        raw = Math.min(1, Math.sqrt(sum / src.buf.length) * 4);
+      }
+    }
+    // fast attack, slow release, like a VU meter
+    a.level = raw > a.level ? raw : a.level * 0.88 + raw * 0.12;
+    if (state.meter) state.meter.style.width = Math.round(a.level * 100) + '%';
+  }
+
+  function setAnim(key, value) {
+    var a = state.anim;
+    a[key] = value;
+    if (key === 'source') {
+      if (value === 'mic') startMic(); else stopMic();
+      if (value === 'media' && !(state.live && !state.live.stream)) toast('Open a video file to use its sound');
+      if (value === 'off') a.level = 0;
+    }
+    syncAll();
+    ensureLoop();
+    requestRender();
+  }
+
+  function buildAnimate() {
+    var s = section('Animate');
+    var src = h('select');
+    [['off', 'Off'], ['mic', 'Microphone'], ['media', 'Video sound'], ['pulse', 'Pulse (BPM)']].forEach(function (o) { src.appendChild(h('option', { value: o[0], text: o[1] })); });
+    src.addEventListener('change', function () { setAnim('source', src.value); });
+    s.appendChild(h('div', { class: 'field', title: 'What drives the animation' }, [h('label', { text: 'Driver' }), src]));
+    var meter = h('i');
+    state.meter = meter;
+    var meterRow = h('div', { class: 'field' }, [h('label', { text: 'Level' }), h('div', { class: 'meter' }, [meter])]);
+    s.appendChild(meterRow);
+    var tgt = h('select');
+    TARGETS.forEach(function (t) { tgt.appendChild(h('option', { value: t[0], text: t[1] })); });
+    tgt.addEventListener('change', function () { setAnim('target', tgt.value); });
+    var tgtRow = h('div', { class: 'field' }, [h('label', { text: 'Moves' }), tgt]);
+    s.appendChild(tgtRow);
+    var amt = slider(s, { store: state.anim, onSet: setAnim, key: 'amount', label: 'Amount', min: 0, max: 100, step: 1, mult: 100, def: 0.6 });
+    var bpm = slider(s, { store: state.anim, onSet: setAnim, key: 'bpm', label: 'BPM', min: 30, max: 240, step: 1, def: 120 });
+    var boil = h('input', { type: 'checkbox' });
+    boil.addEventListener('change', function () { setAnim('boil', boil.checked); });
+    s.appendChild(h('div', { class: 'field', title: 'A new seed every frame: noise, glitch and low-poly styles shimmer' },
+      [h('label'), h('label', { class: 'check' }, [boil, h('span', { class: 'box' }), 'Boil (new seed each frame)'])]));
+    onSync(function () {
+      var a = state.anim, on = a.source !== 'off';
+      src.value = a.source; tgt.value = a.target; boil.checked = a.boil;
+      meterRow.hidden = tgtRow.hidden = amt.hidden = !on;
+      bpm.hidden = a.source !== 'pulse';
+    });
   }
 
   function renderSwatches() {
@@ -372,18 +674,18 @@
   }
 
   // ------------------------------------------------------------------ embed & recipe panes
-  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive', sharpen: 'sharpen', ascii: 'ascii' };
+  var ATTRS = { algorithm: 'algorithm', strength: 'strength', serpentine: 'serpentine', seed: 'seed', scale: 'scale', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', gamma: 'gamma', invert: 'invert', colorMode: 'color-mode', adaptive: 'adaptive', sharpen: 'sharpen', ascii: 'ascii', chars: 'chars', lowpoly: 'lowpoly' };
   function updateEmbed() {
     var s = state.settings, attrs = [];
     attrs.push('src="' + (state.image ? state.name.replace(/"/g, '') : 'your-image.jpg') + '"');
-    if ((s.then || []).length) { // layered recipes don't fit in attributes: embed the whole recipe
+    if ((s.then || []).length || (s.layers || []).length) { // layered recipes don't fit in attributes: embed the whole recipe
       attrs.push("settings='" + JSON.stringify(recipe()).replace(/'/g, '&#39;') + "'");
       $('#embedCode').value = '<script src="opendither.js"></script>\n<script src="opendither-element.js"></script>\n\n' +
         '<open-dither\n  ' + attrs.join('\n  ') + '\n  alt="">\n</open-dither>';
       return;
     }
     Object.keys(ATTRS).forEach(function (k) {
-      if (k === 'algorithm' || s[k] !== OD.defaults[k]) attrs.push(ATTRS[k] + '="' + s[k] + '"');
+      if (k === 'algorithm' || s[k] !== OD.defaults[k]) attrs.push(ATTRS[k] + '="' + String(s[k]).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"');
     });
     if (!s.adaptive && s.colorMode !== 'original') attrs.push('palette="' + (state.presetId || state.colors.join(',')) + '"');
     $('#embedCode').value =
@@ -411,9 +713,13 @@
   }
 
   // ------------------------------------------------------------------ image loading
-  function loadFromSource(source, name) {
+  function loadFromSource(source, name, maxSide) {
     var w = source.naturalWidth || source.videoWidth || source.width, hgt = source.naturalHeight || source.videoHeight || source.height;
     if (w * hgt > 50e6) { toast('Image is too large (max 50 megapixels)'); return; }
+    if (maxSide && Math.max(w, hgt) > maxSide) {
+      var k = maxSide / Math.max(w, hgt);
+      w = Math.max(1, Math.round(w * k)); hgt = Math.max(1, Math.round(hgt * k));
+    }
     el.orig.width = el.out.width = w; el.orig.height = el.out.height = hgt;
     var ctx = el.orig.getContext('2d', { willReadFrequently: true });
     ctx.clearRect(0, 0, w, hgt);
@@ -422,6 +728,8 @@
     el.out.getContext('2d').clearRect(0, 0, w, hgt);
     state.name = name || 'Untitled';
     state.result = null;
+    state.imageId++;
+    groupCache = {};
     el.stage.style.width = w + 'px'; el.stage.style.height = hgt + 'px';
     el.empty.hidden = true; el.tabs.hidden = false;
     if (worker) worker.postMessage({ type: 'load', image: { data: state.image.data, width: w, height: hgt } });
@@ -431,8 +739,9 @@
   }
 
   function loadFile(file) {
-    stopWebcam();
-    if (!file || !/^image\//.test(file.type)) { if (file) toast('Not an image: ' + file.name); return; }
+    stopLive();
+    if (file && /^video\//.test(file.type)) return loadVideo(file);
+    if (!file || !/^image\//.test(file.type)) { if (file) toast('Not an image or video: ' + file.name); return; }
     var url = URL.createObjectURL(file), img = new Image();
     img.onload = function () { loadFromSource(img, file.name || 'Pasted image.png'); URL.revokeObjectURL(url); };
     img.onerror = function () { toast('Could not read ' + file.name); URL.revokeObjectURL(url); };
@@ -440,7 +749,7 @@
   }
 
   function makeSample() {
-    stopWebcam();
+    stopLive();
     var c = document.createElement('canvas'), W = 960, H = 640;
     c.width = W; c.height = H;
     var g = c.getContext('2d');
@@ -465,7 +774,8 @@
   }
 
   function closeDoc() {
-    stopWebcam();
+    if (state.rec) state.rec.stop();
+    stopLive();
     state.image = state.result = null;
     el.empty.hidden = false; el.tabs.hidden = true;
     el.orig.width = el.out.width = 0;
@@ -473,54 +783,119 @@
     updateStatus();
   }
 
-  // ------------------------------------------------------------------ webcam
-  // Live mode: each frame goes through the normal render path. A frame is only captured when the
-  // previous render has finished, so slow algorithms lower the frame rate instead of queuing up.
-  function toggleWebcam() { if (state.webcam) stopWebcam(); else startWebcam(); }
+  // ------------------------------------------------------------------ live sources: video files and the camera
+  // One loop drives video, camera and animation. A frame is only captured when the previous render
+  // has finished, so slow algorithms lower the frame rate instead of queuing up.
+  // ponytail: live frames are capped at 960 px on the long side to keep the frame rate usable.
+  var LIVE_MAX = 960, loopRaf = 0;
+
+  function ensureLoop() { if (!loopRaf && (state.live || animating())) loopRaf = requestAnimationFrame(tick); }
+
+  function tick(now) {
+    loopRaf = 0;
+    var live = state.live, anim = animating();
+    if (!live && !anim) return;
+    updateLevel(now);
+    if (!busy && state.image) {
+      var moving = live && !live.video.paused && live.video.readyState >= 2;
+      if (moving) grabFrame(live.video);
+      if (moving || anim) requestRender();
+    }
+    loopRaf = requestAnimationFrame(tick);
+  }
+
+  function grabFrame(video) {
+    var w = state.image.width, hgt = state.image.height, ctx = el.orig.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, w, hgt);
+    state.image = ctx.getImageData(0, 0, w, hgt);
+    if (worker) worker.postMessage({ type: 'load', image: { data: state.image.data, width: w, height: hgt } });
+  }
+
+  function startLive(video, stream, name, url) {
+    loadFromSource(video, name, LIVE_MAX);
+    state.live = { video: video, stream: stream, url: url };
+    if (!stream) attachMediaAudio(video);
+    video.onplay = video.onpause = updateLiveButtons;
+    updateLiveButtons();
+    ensureLoop();
+  }
+
+  function loadVideo(file) {
+    var url = URL.createObjectURL(file), video = document.createElement('video');
+    video.loop = true; video.playsInline = true; video.preload = 'auto';
+    video.onloadedmetadata = function () {
+      if (!video.videoWidth) { toast('No picture in ' + file.name); URL.revokeObjectURL(url); return; }
+      startLive(video, null, file.name, url);
+      video.play().catch(function () { video.muted = true; video.play().catch(function () {}); });
+    };
+    video.onerror = function () { toast('This browser cannot play ' + file.name); URL.revokeObjectURL(url); };
+    video.src = url;
+  }
+
+  function toggleWebcam() { if (state.live && state.live.stream) stopLive(); else startWebcam(); }
 
   function startWebcam() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('The camera needs https or localhost');
     navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (stream) {
+      stopLive();
       var video = document.createElement('video');
       video.muted = true; video.playsInline = true; video.srcObject = stream;
-      video.onloadedmetadata = function () {
-        video.play();
-        loadFromSource(video, 'Webcam');
-        state.webcam = { stream: stream, video: video, raf: 0 };
-        updateWebcamButton();
-        webcamTick();
-      };
+      video.onloadedmetadata = function () { video.play(); startLive(video, stream, 'Webcam', null); };
     }, function (err) { toast('Camera unavailable: ' + ((err && err.name) || err)); });
   }
 
-  function webcamTick() {
-    var cam = state.webcam;
-    if (!cam) return;
-    if (!busy && cam.video.readyState >= 2 && state.image) {
-      var w = state.image.width, hgt = state.image.height, ctx = el.orig.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(cam.video, 0, 0, w, hgt);
-      state.image = ctx.getImageData(0, 0, w, hgt);
-      if (worker) worker.postMessage({ type: 'load', image: { data: state.image.data, width: w, height: hgt } });
-      requestRender();
-    }
-    cam.raf = requestAnimationFrame(webcamTick);
-  }
-
-  /** Stops the camera; the last frame stays open as a normal document. */
-  function stopWebcam() {
-    var cam = state.webcam;
-    if (!cam) return;
-    cancelAnimationFrame(cam.raf);
-    cam.stream.getTracks().forEach(function (t) { t.stop(); });
-    state.webcam = null;
-    if (state.image) state.name = 'Webcam snapshot.png';
-    updateWebcamButton();
+  /** Stops the video or camera; the last frame stays open as a normal document. */
+  function stopLive() {
+    var live = state.live;
+    if (!live) return;
+    state.live = null;
+    live.video.pause();
+    if (live.stream) live.stream.getTracks().forEach(function (t) { t.stop(); });
+    detachMediaAudio();
+    if (live.url) URL.revokeObjectURL(live.url);
+    if (state.image) state.name = baseName() + ' frame.png';
+    updateLiveButtons();
     updateStatus();
   }
 
-  function updateWebcamButton() {
-    $('#camBtn').textContent = state.webcam ? 'Stop Camera' : 'Webcam';
-    $('#camBtn').classList.toggle('live', !!state.webcam);
+  function togglePlay() {
+    var live = state.live;
+    if (!live || live.stream) return;
+    if (live.video.paused) live.video.play(); else live.video.pause();
+  }
+
+  function updateLiveButtons() {
+    var cam = !!(state.live && state.live.stream), vid = !!(state.live && !state.live.stream);
+    $('#camBtn').textContent = cam ? 'Stop Camera' : 'Webcam';
+    $('#camBtn').classList.toggle('live', cam);
+    $('#playBtn').hidden = !vid;
+    $('#playBtn').textContent = vid && state.live.video.paused ? 'Play' : 'Pause';
+    $('#recBtn').textContent = state.rec ? 'Stop Recording' : 'Record';
+    $('#recBtn').classList.toggle('live', !!state.rec);
+  }
+
+  // ------------------------------------------------------------------ recording (WebM)
+  function toggleRecord() {
+    if (state.rec) { state.rec.stop(); return; }
+    if (!state.image) return toast('Open an image or video first');
+    if (!window.MediaRecorder || !el.out.captureStream) return toast('Recording is not supported in this browser');
+    var stream = el.out.captureStream(30);
+    if (audio && audio.media && state.live) audio.dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+    var type = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0];
+    var rec, chunks = [];
+    try { rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 12e6 } : undefined); }
+    catch (e) { return toast('Recording failed: ' + e.message); }
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = function () {
+      state.rec = null;
+      updateLiveButtons();
+      var mime = rec.mimeType || 'video/webm';
+      if (chunks.length) download(new Blob(chunks, { type: mime }), baseName() + '-dithered.' + (/mp4/.test(mime) ? 'mp4' : 'webm'));
+    };
+    rec.start(250);
+    state.rec = rec;
+    updateLiveButtons();
+    if (!state.live && !animating()) toast('Recording: change settings or turn on Animate to see motion');
   }
 
   // ------------------------------------------------------------------ view (zoom/pan/compare)
@@ -669,7 +1044,8 @@
     $('#stSize').textContent = state.image ? state.image.width + ' × ' + state.image.height + ' px' + (state.exportScale > 1 ? '  →  export ' + state.image.width * state.exportScale + ' × ' + state.image.height * state.exportScale : '') : 'No document';
     var mode = { rgb: 'RGB', original: 'Original colors', luminance: 'Luminance' }[s.colorMode];
     $('#stAlgo').textContent = algoName(s.algorithm) + (s.scale > 1 ? ' · ' + s.scale + 'px' : '') + ' · ' + mode +
-      (s.ascii ? ' · ASCII' : '') + ((s.then || []).length ? ' · +' + s.then.length + ' pass' : '');
+      (s.ascii ? ' · ASCII' : '') + (s.lowpoly ? ' · low-poly' : '') + ((s.layers || []).length ? ' · ' + s.layers.length + ' layers' : '') +
+      ((s.then || []).length ? ' · +' + s.then.length + ' pass' : '') + (state.live ? ' · live' : '');
     // the last pass decides the output colors (layered recipes)
     var shown = state.lastPalette && state.result ? state.lastPalette.length : (s.adaptive || state.colors.length);
     var nColors = shown;
@@ -775,6 +1151,8 @@
     open: function () { $('#fileInput').click(); },
     sample: makeSample,
     webcam: toggleWebcam,
+    play: togglePlay,
+    record: toggleRecord,
     export: doExport,
     copy: doCopy,
     paste: doPaste,
@@ -891,9 +1269,10 @@
   buildPanel();
   renderSwatches();
   setTool('hand');
+  updateLiveButtons();
   syncAll();
   applyView();
 
   // Expose for debugging / automation
-  window.OpenDitherApp = { state: state, loadFromSource: loadFromSource, applyRecipe: applyRecipe, makeSample: makeSample };
+  window.OpenDitherApp = { state: state, loadFromSource: loadFromSource, applyRecipe: applyRecipe, makeSample: makeSample, loadFile: loadFile, setAnim: setAnim };
 })();

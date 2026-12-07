@@ -1,7 +1,7 @@
 {
   "name": "opendither",
-  "version": "0.2.0",
-  "description": "Open-source image dithering: 43 algorithms, ASCII art, palettes, zero dependencies. Library + <open-dither> web component.",
+  "version": "0.3.0",
+  "description": "Open-source dithering for images and video frames: 79 algorithms, layers, low-poly, ASCII art, palettes, zero dependencies. Library + <open-dither> web component.",
   "main": "src/opendither.js",
   "browser": "src/opendither.js",
   "files": ["src"],

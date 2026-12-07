@@ -21,16 +21,18 @@ Workers, bundlers and Node.
 | `palette` | preset id (`1-bit`, `newsprint`, `vapor`…) or `#hex,#hex,…` | `1-bit` |
 | `color-mode` | `luminance`, `rgb`, or `original` (keep the image's colors: pixelate) | `luminance` |
 | `ascii` | `true` renders ASCII art (each 8×8 block becomes a character) | `false` |
+| `chars` | ASCII ramp from dark to light, 2–64 printable characters | ` .:-=+*#%@` |
+| `lowpoly` | 2–64: flat triangles of this size before dithering (experimental), 0 = off | `0` |
 | `scale` | pixel size, 1–64 | `1` |
 | `strength` | 0–2 | `1` |
 | `serpentine` | `true` / `false` | `true` |
-| `seed` | integer (`random` algorithm) | `1` |
+| `seed` | integer (noise, glitch and low-poly) | `1` |
 | `brightness`, `contrast`, `saturation` | -100–100 | `0` |
 | `gamma` | 0.1–5 | `1` |
 | `sharpen` | 0–100, unsharp mask before dithering | `0` |
 | `invert` | `true` / `false` | `false` |
 | `adaptive` | 2–256 to extract a palette from the image, 0 = off | `0` |
-| `settings` | a full JSON recipe, e.g. with layered passes in `then` | |
+| `settings` | a full JSON recipe, e.g. with `layers` or layered passes in `then` | |
 | `max-size` | limit the long side before dithering (faster on big photos) | |
 | `reveal` | `hover` shows the original under the cursor | |
 
@@ -65,8 +67,24 @@ const result = OpenDither.dither(imageData, {    // anything with {data: RGBA, w
 const canvas = OpenDither.ditherToCanvas(document.querySelector('img'), { algorithm: 'atkinson' });
 ```
 
+`ditherToCanvas` also takes a `<video>`: call it per frame for live video.
+
+Layers give parts of the image their own style. Each layer selects cells by brightness, edges, hue or
+color group, and runs its own recipe there (see `spec/ALGORITHMS.md` §13):
+
+```js
+OpenDither.dither(imageData, {
+  algorithm: 'bayer-4',
+  layers: [
+    { select: 'edge', min: 24, max: 255, recipe: { look: 'neon-edges' } },
+    { select: 'group', groups: 4, group: 0, recipe: { algorithm: 'halftone-8', scale: 2 } }
+  ]
+});
+OpenDither.detectGroups(imageData, 4); // the 4 group colors, as hex
+```
+
 Also exported: `algorithms`, `looks`, `palettes`, `defaults`, `kernels`, `normalizeSettings`,
-`resolvePalette`, `parseColor`, `toHex`, `medianCut`, `getMatrix`.
+`resolvePalette`, `parseColor`, `toHex`, `medianCut`, `detectGroups`, `getMatrix`.
 
 ## Tests
 

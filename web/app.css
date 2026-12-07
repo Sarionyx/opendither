@@ -232,3 +232,15 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px va
 .btn.live { border-color: #e5484d; color: #ffb4b6; }
 .btn.live::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; margin-right: 6px; vertical-align: 1px; }
 .swatches.disabled, .pal-actions:has(+ .disabled) { opacity: .4; pointer-events: none; }
+
+/* layers and animate (v0.3.0) */
+.layers { display: grid; gap: 6px; margin-top: 6px; }
+.layer { display: grid; gap: 4px; padding: 6px; border: 1px solid var(--line-soft); border-radius: 4px; background: rgba(255,255,255,.02); }
+.layer-head { display: flex; align-items: center; gap: 6px; }
+.layer-head select { flex: 1; }
+.layer-n { width: 14px; color: var(--text-faint); text-align: center; }
+.groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.groups .sw { width: 16px; height: 16px; border: 0; padding: 0; }
+.groups .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.meter { height: 6px; background: var(--input); border: 1px solid #4a4a4a; border-radius: 3px; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); }

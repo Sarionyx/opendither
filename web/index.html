@@ -6,7 +6,7 @@
   <!-- Only our own scripts run, and the page cannot send data anywhere (connect-src 'none'). -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src blob:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenDither</title>
-  <meta name="description" content="Free, open-source image dithering studio. 20+ algorithms, palettes, pixel scaling. Runs entirely in your browser.">
+  <meta name="description" content="Free, open-source dithering studio for images, video and the camera. 79 algorithms, layers, low-poly, symbols, sound-reactive animation. Runs entirely in your browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23111'/%3E%3Cg fill='%2378b4ff'%3E%3Crect x='3' y='3' width='2' height='2'/%3E%3Crect x='7' y='3' width='2' height='2'/%3E%3Crect x='11' y='3' width='2' height='2'/%3E%3Crect x='5' y='7' width='2' height='2'/%3E%3Crect x='9' y='7' width='2' height='2'/%3E%3Crect x='3' y='11' width='2' height='2'/%3E%3Crect x='7' y='11' width='2' height='2'/%3E%3Crect x='11' y='11' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -22,8 +22,9 @@
           <button data-cmd="open">Open…<kbd>Ctrl+O</kbd></button>
           <button data-cmd="sample">Open Sample Image</button>
           <button data-cmd="webcam">Live Webcam</button>
+          <button data-cmd="record">Record Video (WebM)</button>
           <hr>
-          <button data-cmd="export">Export Image…<kbd>Ctrl+S</kbd></button>
+          <button data-cmd="export">Export Frame…<kbd>Ctrl+S</kbd></button>
           <hr>
           <button data-cmd="import-recipe">Import Recipe…</button>
           <button data-cmd="export-recipe">Save Recipe…</button>
@@ -71,6 +72,8 @@
     <label class="check"><input type="checkbox" id="compareToggle"><span class="box"></span>Split compare</label>
     <div class="spacer"></div>
     <span class="busy" id="busy" hidden><i></i>Rendering</span>
+    <button class="btn" data-cmd="play" id="playBtn" hidden>Pause</button>
+    <button class="btn" data-cmd="record" id="recBtn" title="Record the dithered output to a WebM video, with the video's sound">Record</button>
     <button class="btn" data-cmd="webcam" id="camBtn" title="Live dithered camera. Press again to freeze the frame.">Webcam</button>
     <button class="btn" data-cmd="open">Open</button>
     <button class="btn primary" data-cmd="export">Export</button>
@@ -104,9 +107,9 @@
           <div class="empty-card">
             <div class="empty-art" aria-hidden="true"></div>
             <h1>OpenDither</h1>
-            <p>Drop an image here, paste one, or open a file.</p>
+            <p>Drop an image or a video here, paste one, or open a file.</p>
             <div class="row">
-              <button class="btn primary" data-cmd="open">Open Image…</button>
+              <button class="btn primary" data-cmd="open">Open Image or Video…</button>
               <button class="btn" data-cmd="sample">Try a Sample</button>
               <button class="btn" data-cmd="webcam">Webcam</button>
             </div>
@@ -180,7 +183,7 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<input type="file" id="fileInput" accept="image/*" hidden>
+<input type="file" id="fileInput" accept="image/*,video/*" hidden>
 <input type="file" id="recipeInput" accept=".json,application/json" hidden>
 
 <script src="../js/src/opendither.js"></script>
