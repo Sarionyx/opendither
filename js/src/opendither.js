@@ -60,7 +60,19 @@
     {"id": "op-art", "name": "Op Art", "recipe": {"algorithm": "rings", "palette": "1-bit", "contrast": 20}},
     {"id": "film-grain", "name": "Film Grain", "recipe": {"algorithm": "triangular", "palette": "sepia", "strength": 0.8}},
     {"id": "rgb-glitch", "name": "RGB Glitch", "recipe": {"algorithm": "rgb-noise", "colorMode": "rgb", "palette": "rgb-8", "saturation": 40}},
-    {"id": "blueprint-grid", "name": "Blueprint Grid", "recipe": {"algorithm": "grid-8", "palette": "blueprint", "contrast": 20}}
+    {"id": "blueprint-grid", "name": "Blueprint Grid", "recipe": {"algorithm": "grid-8", "palette": "blueprint", "contrast": 20}},
+    {"id": "low-poly", "name": "Low Poly", "recipe": {"colorMode": "original", "lowpoly": 14, "saturation": 15}},
+    {"id": "low-poly-pop", "name": "Low Poly Pop", "recipe": {"lowpoly": 10, "algorithm": "bayer-4", "colorMode": "rgb", "palette": "vapor"}},
+    {"id": "signal-crash", "name": "Signal Crash", "recipe": {"colorMode": "original", "brightness": -100, "layers": [{"select": "luminance", "min": 150, "max": 255, "recipe": {"ascii": true, "chars": " .:/H4SX#0", "colorMode": "original", "contrast": 20}}, {"select": "luminance", "min": 60, "max": 149, "recipe": {"ascii": true, "chars": " .-_/", "palette": ["#000000", "#8a8a8a"]}}]}},
+    {"id": "edge-ink", "name": "Edge Ink", "recipe": {"algorithm": "threshold", "palette": ["#f2ecd9"], "layers": [{"select": "edge", "min": 16, "recipe": {"algorithm": "threshold", "palette": ["#1b1b1b"]}}]}},
+    {"id": "neon-edges", "name": "Neon Edges", "recipe": {"colorMode": "original", "brightness": -100, "layers": [{"select": "edge", "min": 12, "recipe": {"colorMode": "original", "saturation": 60, "brightness": 15}}]}},
+    {"id": "color-split", "name": "Color Split", "recipe": {"colorMode": "original", "scale": 4, "layers": [{"select": "group", "groups": 4, "group": 0, "recipe": {"algorithm": "sunburst", "palette": "sunset"}}, {"select": "group", "groups": 4, "group": 1, "recipe": {"algorithm": "cluster-8", "palette": "riso"}}, {"select": "group", "groups": 4, "group": 2, "recipe": {"ascii": true, "palette": "amber"}}, {"select": "group", "groups": 4, "group": 3, "recipe": {"algorithm": "waves-16", "palette": "blueprint"}}]}},
+    {"id": "color-splash", "name": "Color Splash", "recipe": {"algorithm": "atkinson", "palette": "gray-4", "layers": [{"select": "hue", "min": 170, "max": 270, "recipe": {"colorMode": "original", "saturation": 30}}]}},
+    {"id": "pixel-sort", "name": "Pixel Sort", "recipe": {"algorithm": "pixel-sort-v", "colorMode": "rgb", "adaptive": 12, "brightness": 10}},
+    {"id": "vhs-shift", "name": "VHS Shift", "recipe": {"algorithm": "row-shift", "colorMode": "rgb", "palette": "vapor", "seed": 7, "saturation": 20}},
+    {"id": "engraving", "name": "Engraving", "recipe": {"algorithm": "engrave", "palette": "newsprint", "contrast": 20, "sharpen": 30}},
+    {"id": "sunburst-pop", "name": "Sunburst Pop", "recipe": {"algorithm": "sunburst", "palette": "sunset", "contrast": 10}},
+    {"id": "binary", "name": "Binary", "recipe": {"ascii": true, "chars": " 01", "algorithm": "bayer-4", "palette": "phosphor", "contrast": 20}}
   ];
 
   var KERNELS = {
