@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, asset: OpenDither-Windows-Python.exe }
-          - { os: macos-latest, asset: OpenDither-macOS.zip }
+          - { os: macos-latest, asset: OpenDither-macOS-Python.zip }
           - { os: ubuntu-latest, asset: OpenDither-Linux.tar.gz }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -59,7 +59,11 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Windows) ./dist/OpenDither.exe --self-test && mv dist/OpenDither.exe "${{ matrix.asset }}" ;;
-            macOS)   ./dist/OpenDither.app/Contents/MacOS/OpenDither --self-test && ditto -c -k --keepParent dist/OpenDither.app "${{ matrix.asset }}" ;;
+            macOS)   plist=dist/OpenDither.app/Contents/Info.plist
+                     plutil -insert NSCameraUsageDescription -string "OpenDither dithers your camera live." $plist
+                     plutil -insert NSMicrophoneUsageDescription -string "OpenDither can react to sound from your microphone." $plist
+                     codesign --force --deep --sign - dist/OpenDither.app  # the plist changed, sign again
+                     ./dist/OpenDither.app/Contents/MacOS/OpenDither --self-test && ditto -c -k --keepParent dist/OpenDither.app "${{ matrix.asset }}" ;;
             Linux)   ./dist/OpenDither --self-test && tar -czf "${{ matrix.asset }}" -C dist OpenDither ;;
           esac || { cat selftest.log 2>/dev/null; exit 1; }
       - uses: actions/upload-artifact@v4
@@ -93,8 +97,63 @@ jobs:
             OpenDither-Windows.exe
             opendither-cli-Windows.exe
 
+  rust-macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: rustup target add x86_64-apple-darwin
+      - run: cargo test --release
+      - name: Build for Apple silicon and Intel
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p universal
+          for b in OpenDither opendither-cli; do
+            lipo -create -output universal/$b target/aarch64-apple-darwin/release/$b target/x86_64-apple-darwin/release/$b
+          done
+      - name: Self-test and package
+        run: |
+          ./universal/opendither-cli ../js/examples/sample.png -o selftest.png --look newspaper
+          test -s selftest.png
+          app=OpenDither.app
+          mkdir -p $app/Contents/MacOS
+          cp universal/OpenDither $app/Contents/MacOS/OpenDither
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          cat > $app/Contents/Info.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>OpenDither</string>
+            <key>CFBundleExecutable</key><string>OpenDither</string>
+            <key>CFBundleIdentifier</key><string>io.github.sarionyx.opendither</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$v</string>
+            <key>CFBundleVersion</key><string>$v</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>NSCameraUsageDescription</key><string>OpenDither dithers your camera live.</string>
+            <key>NSMicrophoneUsageDescription</key><string>OpenDither can react to sound from your microphone.</string>
+          </dict></plist>
+          PLIST
+          plutil -lint $app/Contents/Info.plist
+          codesign --force --deep --sign - $app  # ad-hoc signature, required on Apple silicon
+          ditto -c -k --keepParent $app ../OpenDither-macOS.zip
+          cp universal/opendither-cli ../opendither-cli-macOS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-macos
+          path: |
+            OpenDither-macOS.zip
+            opendither-cli-macOS
+
   publish:
-    needs: [wheel, apps, rust-windows]
+    needs: [wheel, apps, rust-windows, rust-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write  # the only job allowed to write: it creates the release

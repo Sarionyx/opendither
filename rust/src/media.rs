@@ -116,6 +116,13 @@ pub fn rms_level(samples: &[f32]) -> f64 {
 // ------------------------------------------------------------------ ffmpeg
 
 fn tool(name: &str) -> Command {
+    // Apps opened from Finder do not get the shell PATH, so look where Homebrew installs too.
+    #[cfg(target_os = "macos")]
+    let name = &["/opt/homebrew/bin", "/usr/local/bin"]
+        .iter()
+        .map(|d| format!("{d}/{name}"))
+        .find(|p| Path::new(p).exists())
+        .unwrap_or_else(|| name.to_string());
     let mut c = Command::new(name);
     #[cfg(windows)]
     {

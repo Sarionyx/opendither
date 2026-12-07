@@ -36,7 +36,11 @@ jobs:
           OPENDITHER_NO_NUMBA: "1"
 
   rust:
-    runs-on: windows-latest  # the Rust app targets Windows first
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v5
       - run: rustup update stable --no-self-update && rustup default stable

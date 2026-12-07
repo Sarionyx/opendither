@@ -2,7 +2,7 @@
 name = "opendither"
 version = "0.3.0"
 edition = "2021"
-description = "OpenDither: open-source image dithering. Rust engine, CLI and Windows desktop app."
+description = "OpenDither: open-source image dithering. Rust engine, CLI and desktop app for Windows and macOS."
 license = "MIT"
 repository = "https://github.com/Sarionyx/opendither"
 

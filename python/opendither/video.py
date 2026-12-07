@@ -72,7 +72,8 @@ def animate(recipe, anim, level, frame):
 
 
 def ffmpeg_path(tool="ffmpeg"):
-    path = shutil.which(tool)
+    # apps opened from Finder do not get the shell PATH, so look where Homebrew installs too
+    path = shutil.which(tool) or shutil.which(tool, path="/opt/homebrew/bin:/usr/local/bin")
     if not path:
         raise RuntimeError(f"{tool} was not found. Install FFmpeg (https://ffmpeg.org) and add it to PATH "
                            "to open and export videos.")
