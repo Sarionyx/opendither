@@ -41,6 +41,18 @@ LOOKS = [
     {'id': 'sunset-poster', 'name': 'Sunset Poster', 'recipe': {'algorithm': 'dot-diffusion', 'palette': 'sunset', 'scale': 2, 'contrast': 15}},
     {'id': 'ega-retro', 'name': 'EGA Retro', 'recipe': {'algorithm': 'floyd-steinberg', 'palette': 'ega-16', 'colorMode': 'rgb', 'scale': 2}},
     {'id': 'old-photo', 'name': 'Old Photo', 'recipe': {'algorithm': 'jarvis-judice-ninke', 'palette': 'sepia', 'contrast': 10, 'sharpen': 20}},
+    {'id': 'ascii-terminal', 'name': 'ASCII Terminal', 'recipe': {'ascii': True, 'algorithm': 'floyd-steinberg', 'palette': 'phosphor', 'contrast': 10}},
+    {'id': 'ascii-color', 'name': 'ASCII Color', 'recipe': {'ascii': True, 'algorithm': 'threshold', 'colorMode': 'original', 'saturation': 20}},
+    {'id': 'ascii-amber', 'name': 'ASCII Amber', 'recipe': {'ascii': True, 'algorithm': 'bayer-4', 'palette': 'amber', 'contrast': 15}},
+    {'id': 'mosaic', 'name': 'Mosaic', 'recipe': {'colorMode': 'original', 'scale': 12, 'saturation': 10}},
+    {'id': 'halftone-mosaic', 'name': 'Halftone Mosaic', 'recipe': {'colorMode': 'original', 'scale': 10, 'then': [{'algorithm': 'halftone-8', 'palette': 'newsprint'}]}},
+    {'id': 'pop-mosaic', 'name': 'Pop Mosaic', 'recipe': {'colorMode': 'original', 'scale': 8, 'saturation': 30, 'then': [{'algorithm': 'bayer-4', 'colorMode': 'rgb', 'palette': 'vapor', 'scale': 2}]}},
+    {'id': 'knoll-poster', 'name': 'Knoll Poster', 'recipe': {'algorithm': 'knoll-8', 'colorMode': 'rgb', 'palette': 'ega-16', 'scale': 2}},
+    {'id': 'crosshatch-ink', 'name': 'Crosshatch Ink', 'recipe': {'algorithm': 'crosshatch-8', 'palette': 'newsprint', 'contrast': 15, 'sharpen': 30}},
+    {'id': 'op-art', 'name': 'Op Art', 'recipe': {'algorithm': 'rings', 'palette': '1-bit', 'contrast': 20}},
+    {'id': 'film-grain', 'name': 'Film Grain', 'recipe': {'algorithm': 'triangular', 'palette': 'sepia', 'strength': 0.8}},
+    {'id': 'rgb-glitch', 'name': 'RGB Glitch', 'recipe': {'algorithm': 'rgb-noise', 'colorMode': 'rgb', 'palette': 'rgb-8', 'saturation': 40}},
+    {'id': 'blueprint-grid', 'name': 'Blueprint Grid', 'recipe': {'algorithm': 'grid-8', 'palette': 'blueprint', 'contrast': 20}},
 ]
 
 

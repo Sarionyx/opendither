@@ -99,7 +99,8 @@ def test_looks_match_spec_and_are_valid():
     assert json.loads((SPEC / "looks.json").read_text(encoding="utf-8")) == od.LOOKS
     for look in od.LOOKS:
         s = od.normalize_settings({"look": look["id"]})
-        assert s["algorithm"] == look["recipe"]["algorithm"], look["id"]
+        assert s["algorithm"] == look["recipe"].get("algorithm", od.DEFAULTS["algorithm"]), look["id"]
+        od.dither(IMG, look=look["id"])  # every look renders
         assert s["adaptive"] or od.find_palette(s["palette"]), look["id"]
 
 
