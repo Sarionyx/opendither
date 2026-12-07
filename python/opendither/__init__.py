@@ -11,6 +11,7 @@ from .core import (
     ENGINE,
     KERNELS,
     DitherResult,
+    detect_groups,
     dither,
     get_matrix,
     lowbias32,
@@ -22,7 +23,7 @@ from .core import (
 )
 from .palettes import LOOKS, PALETTES, find_look, find_palette
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 
 def dither_file(src, dst=None, settings=None, export_scale=1, **kw):
@@ -39,7 +40,7 @@ def dither_file(src, dst=None, settings=None, export_scale=1, **kw):
 
 
 __all__ = [
-    "ALGORITHMS", "DEFAULTS", "ENGINE", "KERNELS", "LOOKS", "PALETTES", "DitherResult", "dither", "dither_file",
+    "ALGORITHMS", "DEFAULTS", "ENGINE", "KERNELS", "LOOKS", "PALETTES", "DitherResult", "detect_groups", "dither", "dither_file",
     "find_look", "find_palette", "get_matrix", "lowbias32", "median_cut", "normalize_settings", "parse_color",
     "resolve_palette", "to_hex", "__version__",
 ]

@@ -44,11 +44,11 @@ def test_algorithm_ids_cover_spec():
 
 
 def test_only_palette_colors_and_mid_gray():
-    flat = np.full((64, 64, 3), 128, np.uint8)
+    flat = np.full((256, 256, 3), 128, np.uint8)
     for a in od.ALGORITHMS:
         out = od.dither(flat, algorithm=a["id"]).image
         assert set(np.unique(out[:, :, 0])) <= {0, 255}, a["id"]
-        if a["id"] != "threshold":
+        if a["id"] not in ("threshold", "isolines"):  # not tone-preserving by design
             assert abs(out[:, :, 0].mean() - 128) < 20, a["id"]
 
 
@@ -83,7 +83,7 @@ def test_embedded_blue_noise_matches_spec():
     assert BLUE_NOISE_64 == (SPEC / "blue-noise-64.txt").read_text().strip()
 
 
-@pytest.mark.parametrize("algo", ["riemersma", "dot-diffusion"])
+@pytest.mark.parametrize("algo", ["riemersma", "dot-diffusion", "z-order", "spiral-scan"])
 def test_curve_and_class_algorithms_visit_every_pixel(algo):
     white = np.full((13, 21, 3), 255, np.uint8)  # odd, non-square size; unvisited pixels would stay black
     assert (od.dither(white, algorithm=algo).image[:, :, :3] == 255).all()
@@ -176,6 +176,7 @@ def test_cli_refuses_decompression_bombs(tmp_path, capsys):
 def test_ascii_font_matches_spec_and_text_shape():
     spec = json.loads((SPEC / "ascii-font.json").read_text(encoding="utf-8"))
     assert od.core.ASCII_CHARS == spec["chars"] and od.core.ASCII_GLYPHS == spec["glyphs"]
+    assert od.core.ASCII_RAMP == spec["ramp"] and len(spec["glyphs"]) == 95
     res = od.dither(IMG, ascii=True, scale=1)  # 64x48 image, 8x8 cells
     lines = res.text.split("\n")
     assert len(lines) == 6 and {len(line) for line in lines} == {8}
@@ -204,3 +205,38 @@ def test_cli_writes_ascii_text(tmp_path):
     Image.fromarray(IMG).save(src)
     assert main([str(src), "-o", str(tmp_path / "art.txt"), "--ascii"]) == 0
     assert (tmp_path / "art.txt").read_text(encoding="utf-8").count("\n") == 6
+
+
+# ---------------------------------------------------------------- v0.3 features
+
+
+def test_algorithm_list_matches_the_js_reference():
+    import re
+
+    js = (SPEC.parent / "js" / "src" / "opendither.js").read_text(encoding="utf-8")
+    ids = re.findall(r"\{ id: '([^']+)', name: '[^']+', group: '[^']+' \}", js)
+    assert ids == [a["id"] for a in od.ALGORITHMS] and len(ids) == 79
+
+
+def test_chars_lowpoly_and_layers_are_normalized_and_bounded():
+    assert od.normalize_settings({"chars": "aé"})["chars"] == " .:-=+*#%@"
+    assert len(od.normalize_settings({"chars": "x" * 100})["chars"]) == 64
+    assert od.normalize_settings({"lowpoly": 1})["lowpoly"] == 0
+    assert od.normalize_settings({"lowpoly": 999})["lowpoly"] == 64
+    s = od.normalize_settings({"layers": [{"select": "nope", "group": 99, "recipe": {"layers": [{}], "then": [{}]}}] * 20 + ["junk"]})
+    assert len(s["layers"]) == 8
+    lay = s["layers"][0]
+    assert lay["select"] == "luminance" and lay["group"] == 3
+    assert lay["recipe"]["layers"] == [] and lay["recipe"]["then"] == []
+    assert od.normalize_settings({"layers": [{"select": "hue"}]})["layers"][0]["max"] == 360
+
+
+def test_detect_groups_finds_the_colors():
+    img = np.zeros((8, 8, 3), np.uint8)
+    img[:4, :, 0] = 255
+    assert sorted(od.detect_groups(img, 2)) == ["#000000", "#ff0000"]
+
+
+def test_lowpoly_makes_flat_triangles():
+    res = od.dither(IMG, colorMode="original", lowpoly=16)
+    assert len(np.unique(res.image[:, :, :3].reshape(-1, 3), axis=0)) <= 2 * 4 * 3  # 2 triangles per 16px quad
