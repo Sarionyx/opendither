@@ -2,4 +2,5 @@
 //! `spec/test-vectors.json` bit for bit, like the JavaScript and Python versions.
 pub mod cli;
 pub mod engine;
+pub mod gui;
 pub mod io;
