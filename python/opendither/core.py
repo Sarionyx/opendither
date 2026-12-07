@@ -560,7 +560,7 @@ class DitherResult:
             if self.text is None:
                 raise ValueError("only ASCII recipes (ascii: true) can be saved as .txt")
             from pathlib import Path
-            Path(path).write_text(self.text + "\n", encoding="utf-8")
+            Path(path).write_text(self.text + "\n", encoding="utf-8", newline="\n")  # same bytes on every OS
             return path
         img = self.to_pil()
         if scale and scale > 1:

@@ -10,6 +10,10 @@ repository = "https://github.com/Sarionyx/opendither"
 name = "OpenDither"
 path = "src/main.rs"
 
+[[bin]]
+name = "opendither-cli"
+path = "src/bin/cli.rs"
+
 [profile.release]
 opt-level = 3
 lto = "thin"
@@ -17,6 +21,10 @@ codegen-units = 4
 strip = true
 
 [dependencies]
+arboard = "3.7.0"
+eframe = { version = "0.38.0", features = ["persistence"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff"] }
+rfd = "0.18.0"
 serde_json = "1.0.157"
 
 [dev-dependencies]
