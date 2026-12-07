@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "opendither"
 version = "0.3.0"
-description = "Open-source image dithering: 43 algorithms, ASCII art, palettes, pixel scaling. Library, CLI and desktop app."
+description = "Open-source dithering for images and video: 79 algorithms, layers, low-poly, ASCII art, palettes. Library, CLI and desktop app."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

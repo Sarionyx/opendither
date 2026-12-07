@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 from . import ALGORITHMS, ENGINE, LOOKS, PALETTES, __version__, dither, normalize_settings, parse_color
+from .video import SOURCES, TARGETS, VIDEO_EXT
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 ANIMATED_EXT = {".gif", ".webp", ".png"}  # .png is written as APNG
@@ -21,10 +23,11 @@ def build_parser():
                "  opendither photos/ -o out/ --recipe my-look.json\n"
                "  opendither photo.jpg -a bayer-8 --color-mode rgb --adaptive 8 --export-scale 4\n"
                "  opendither clip.gif --look pocket-console      (animated GIF/WebP/APNG keep every frame)\n"
+               "  opendither clip.mp4 --look signal-crash --react media --react-target scale   (needs ffmpeg)\n"
                "  opendither --list",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("inputs", nargs="*", help="image files or folders")
+    p.add_argument("inputs", nargs="*", help="image or video files, or folders")
     p.add_argument("-o", "--output", help="output file (single input) or folder")
     p.add_argument("-r", "--recipe", help="JSON recipe file (from the web or desktop app)")
     p.add_argument("-a", "--algorithm", help="dithering algorithm (see --list)")
@@ -43,11 +46,21 @@ def build_parser():
     p.add_argument("--sharpen", type=float, help="unsharp mask before dithering, 0-100")
     p.add_argument("--invert", action="store_true")
     p.add_argument("--ascii", action="store_true", help="ASCII art; write a .txt output to get the text")
+    p.add_argument("--chars", help="ASCII characters from dark to light, e.g. ' .oO@'")
+    p.add_argument("--lowpoly", type=int, help="flat triangles of this size before dithering (experimental)")
     p.add_argument("--adaptive", type=int, help="build an N-color palette from the image")
     p.add_argument("--export-scale", type=int, default=1, help="upscale the output N times (nearest neighbour)")
     p.add_argument("--format", help="output format when writing to a folder (png, webp, gif, jpg...); "
                                     "default: png, or the input's format for animations")
     p.add_argument("--save-recipe", help="write the effective recipe to this JSON file")
+    v = p.add_argument_group("video (needs ffmpeg on PATH)")
+    v.add_argument("--max-size", type=int, default=0, help="limit the long side of video frames")
+    v.add_argument("--react", choices=[k for k in SOURCES if k not in ("off", "mic")],
+                   help="animate a setting: media = the video's sound, pulse = a beat")
+    v.add_argument("--react-target", choices=list(TARGETS), default="scale", help="setting moved by --react")
+    v.add_argument("--amount", type=float, default=0.6, help="how far --react moves it, 0-1")
+    v.add_argument("--bpm", type=float, default=120, help="tempo of --react pulse")
+    v.add_argument("--boil", action="store_true", help="new seed every frame (noise and glitch styles shimmer)")
     p.add_argument("--list", action="store_true", help="list algorithms and palettes")
     p.add_argument("--version", action="version", version=f"opendither {__version__} (engine: {ENGINE})")
     return p
@@ -60,7 +73,8 @@ def recipe_from_args(a):
     for key, val in (("look", a.look), ("algorithm", a.algorithm), ("palette", a.palette), ("colorMode", a.color_mode),
                      ("scale", a.scale), ("strength", a.strength), ("seed", a.seed),
                      ("brightness", a.brightness), ("contrast", a.contrast), ("saturation", a.saturation),
-                     ("gamma", a.gamma), ("adaptive", a.adaptive), ("sharpen", a.sharpen)):
+                     ("gamma", a.gamma), ("adaptive", a.adaptive), ("sharpen", a.sharpen), ("chars", a.chars),
+                     ("lowpoly", a.lowpoly)):
         if val is not None:
             s[key] = val
     if a.no_serpentine:
@@ -97,12 +111,30 @@ def save_animation(im, dst, recipe, scale=1):
     return len(frames), total
 
 
+def render_one_video(f, dst, recipe, a):
+    from .video import render_video
+
+    anim = {"source": a.react or "off", "target": a.react_target, "amount": a.amount, "bpm": a.bpm, "boil": a.boil}
+    last = [-1]
+
+    def progress(done, total):
+        pct = done * 100 // total
+        if pct != last[0] and sys.stderr.isatty():
+            last[0] = pct
+            print(f"\r  {f.name}: {pct}%", end="", file=sys.stderr, flush=True)
+
+    n = render_video(f, dst, recipe, anim=anim, max_side=a.max_size, export_scale=a.export_scale, progress=progress)
+    if sys.stderr.isatty():
+        print(file=sys.stderr)
+    return n
+
+
 def collect(inputs):
     files = []
     for item in inputs:
         path = Path(item)
         if path.is_dir():
-            files += sorted(f for f in path.iterdir() if f.suffix.lower() in IMAGE_EXT)
+            files += sorted(f for f in path.iterdir() if f.suffix.lower() in IMAGE_EXT | VIDEO_EXT)
         elif path.exists():
             files.append(path)
         else:
@@ -150,6 +182,17 @@ def main(argv=None):
 
     failed = 0
     for f in files:
+        if f.suffix.lower() in VIDEO_EXT:
+            ext = "." + (a.format or "mp4").lstrip(".")
+            dst = (Path(a.output) if single and a.output else
+                   f.with_name(f.stem + "-dithered" + ext) if single else out_dir / f"{f.stem}-dithered{ext}")
+            try:
+                n = render_one_video(f, dst, recipe, a)
+                print(f"{f} -> {dst}  ({n} frames)")
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as ex:
+                failed += 1
+                print(f"opendither: skipped {f}: {ex}", file=sys.stderr)
+            continue
         try:
             with Image.open(f) as im:
                 animated = getattr(im, "n_frames", 1) > 1

@@ -12,20 +12,28 @@ from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QImage, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox, QFileDialog,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
     QSizePolicy, QSlider, QSpinBox, QTabBar, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
 from .. import ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings
 from ..core import resolve_palette, to_hex
+from ..video import SOURCES, TARGETS, VIDEO_EXT
 from . import icons
 from .canvas import Canvas, Navigator
+from .layers import LayersPanel
+from .media import MediaMixin
 from .widgets import FlowLayout, Section, Segmented, SliderField, SwatchBar, field_label
 
 TOOL_NAMES = {"hand": "Hand Tool", "zoom": "Zoom Tool", "compare": "Compare Tool"}
 ALGO_NAMES = {a["id"]: a["name"] for a in ALGORITHMS}
 PROXY_PIXELS = 500_000  # preview size limit when numba is not installed (~1 s per render)
-IMAGE_FILTER = "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)"
+IMAGE_FILTER = "Images and videos (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff " + \
+    " ".join("*" + e for e in sorted(VIDEO_EXT)) + ")"
+SEEDED = {"random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "clouds", "block-noise", "line-noise",
+          "column-noise", "row-shift"}
+QUEUED = {"riemersma", "z-order", "spiral-scan", "dot-diffusion", "knoll-8", "knoll-4"}
+FS_VARIANTS = {"floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift"}
 
 
 def np_to_pixmap(a):
@@ -60,7 +68,7 @@ class SwatchStack(QWidget):
             p.fillRect(x + 1, y + 1, 15, 15, QColor(c))
 
 
-class MainWindow(QMainWindow):
+class MainWindow(MediaMixin, QMainWindow):
     renderDone = Signal(int, object)
 
     def __init__(self):
@@ -81,7 +89,9 @@ class MainWindow(QMainWindow):
         self._pending = False
         self._job = 0
         self._syncing = False
+        self._image_id = 0
         self.renderDone.connect(self._on_render)
+        self._init_media()
 
         self.canvas = Canvas()
         self._build_actions()
@@ -97,6 +107,7 @@ class MainWindow(QMainWindow):
         self.resize(1360, 860)
         self._restore()
         self.set_tool("hand")
+        self._update_live_buttons()
         self.sync()
 
     # ================================================================ building
@@ -112,6 +123,8 @@ class MainWindow(QMainWindow):
     def _build_actions(self):
         self.a_open = self._act("Open…", self.open_dialog, "Ctrl+O")
         self.a_sample = self._act("Open Sample Image", self.open_sample)
+        self.a_camera = self._act("Live Camera", self.toggle_camera)
+        self.a_record = self._act("Record Video…", self.toggle_record, "Ctrl+R")
         self.a_export = self._act("Export Image…", self.export_dialog, ["Ctrl+S", "Ctrl+Shift+E"])
         self.a_import = self._act("Import Recipe…", self.import_recipe)
         self.a_save_recipe = self._act("Save Recipe…", self.save_recipe)
@@ -144,7 +157,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("&File")
-        for a in (self.a_open, self.a_sample, None, self.a_export, None, self.a_import, self.a_save_recipe, None,
+        for a in (self.a_open, self.a_sample, self.a_camera, None, self.a_export, self.a_record, None, self.a_import, self.a_save_recipe, None,
                   self.a_close, self.a_quit):
             f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
@@ -191,6 +204,17 @@ class MainWindow(QMainWindow):
         self.busy_label.setObjectName("hint")
         self.busy_label.setVisible(False)
         tb.addWidget(self.busy_label)
+        self.b_play = QPushButton("Pause")
+        self.b_play.clicked.connect(self.toggle_play)
+        self.a_play = tb.addWidget(self.b_play)  # a toolbar shows or hides the action, not the widget
+        self.b_rec = QPushButton("Record")
+        self.b_rec.setToolTip("Record what you see to a video (needs ffmpeg)")
+        self.b_rec.clicked.connect(self.toggle_record)
+        tb.addWidget(self.b_rec)
+        self.b_cam = QPushButton("Camera")
+        self.b_cam.setToolTip("Live dithered camera. Press again to freeze the frame.")
+        self.b_cam.clicked.connect(self.toggle_camera)
+        tb.addWidget(self.b_cam)
         b_open = QPushButton("Open")
         b_open.clicked.connect(self.open_dialog)
         tb.addWidget(b_open)
@@ -397,6 +421,44 @@ class MainWindow(QMainWindow):
         s.add_row(None, self.f_adapt)
         v.addWidget(s)
 
+        # ---- Layers
+        s = Section("Layers")
+        self.layers_panel = LayersPanel(self._base_style)
+        self.layers_panel.changed.connect(lambda layers: self.set("layers", layers))
+        s.add_row(None, self.layers_panel)
+        v.addWidget(s)
+
+        # ---- Animate
+        s = Section("Animate")
+        self.anim_src = QComboBox()
+        for k, text in SOURCES.items():
+            self.anim_src.addItem(text, k)
+        self.anim_src.activated.connect(lambda _i: self.set_anim("source", self.anim_src.currentData()))
+        s.add_row("Driver", self.anim_src)
+        self.level_bar = QProgressBar()
+        self.level_bar.setRange(0, 100)
+        self.level_bar.setTextVisible(False)
+        self.level_bar.setFixedHeight(6)
+        self.level_label = field_label("Level")
+        s.add_row(self.level_label, self.level_bar)
+        self.anim_target = QComboBox()
+        for k, (text, _f) in TARGETS.items():
+            self.anim_target.addItem(text, k)
+        self.anim_target.activated.connect(lambda _i: self.set_anim("target", self.anim_target.currentData()))
+        self.target_label = field_label("Moves")
+        s.add_row(self.target_label, self.anim_target)
+        self.f_amount = SliderField("Amount", 0, 100, 1, 0, 60)
+        self.f_amount.valueChanged.connect(lambda val: self.set_anim("amount", val / 100))
+        s.add_row(None, self.f_amount)
+        self.f_bpm = SliderField("BPM", 30, 240, 1, 0, 120)
+        self.f_bpm.valueChanged.connect(lambda val: self.set_anim("bpm", val))
+        s.add_row(None, self.f_bpm)
+        self.boil = QCheckBox("Boil (new seed each frame)")
+        self.boil.setToolTip("Noise, glitch and low-poly styles shimmer")
+        self.boil.toggled.connect(lambda on: self.set_anim("boil", on))
+        s.add_row("", self.boil)
+        v.addWidget(s)
+
         # ---- Output
         s = Section("Output")
         self.f_scale = SliderField("Pixel Size", 1, 32, 1, 0, 1)
@@ -405,6 +467,16 @@ class MainWindow(QMainWindow):
         self.ascii_check = QCheckBox("ASCII art (export .txt for the text)")
         self.ascii_check.toggled.connect(lambda on: self.set("ascii", on))
         s.add_row("", self.ascii_check)
+        self.chars_edit = QLineEdit()
+        self.chars_edit.setMaxLength(64)
+        self.chars_edit.setToolTip("Characters from dark to light (printable ASCII, 2 to 64)")
+        self.chars_edit.editingFinished.connect(
+            lambda: self.set("chars", normalize_settings({"chars": self.chars_edit.text()})["chars"]))
+        self.chars_label = field_label("Characters")
+        s.add_row(self.chars_label, self.chars_edit)
+        self.f_lowpoly = SliderField("Low-poly", 0, 64, 1, 0, 0)
+        self.f_lowpoly.valueChanged.connect(lambda val: self.set("lowpoly", 0 if val < 2 else int(val)))
+        s.add_row(None, self.f_lowpoly)
         passes = QWidget()
         pl = QHBoxLayout(passes)
         pl.setContentsMargins(0, 0, 0, 0)
@@ -485,8 +557,9 @@ class MainWindow(QMainWindow):
         try:
             i = self.algo_combo.findData(s["algorithm"])
             self.algo_combo.setCurrentIndex(i)
-            diffusion = s["algorithm"] in KERNELS  # serpentine only applies to kernel diffusion
-            spreads = s["algorithm"] not in KERNELS and s["algorithm"] not in ("riemersma", "dot-diffusion", "knoll-8")
+            # serpentine only applies to row-by-row diffusion
+            diffusion = s["algorithm"] in KERNELS or s["algorithm"] in FS_VARIANTS
+            spreads = not diffusion and s["algorithm"] not in QUEUED
             self.f_strength.set_label("Spread %" if spreads else "Diffusion %")
             self.f_strength.set_value(s["strength"] * 100)
             self.f_strength.setEnabled(s["algorithm"] != "threshold")
@@ -494,7 +567,7 @@ class MainWindow(QMainWindow):
             self.serp.setVisible(diffusion)
             self.serp_label.setVisible(diffusion)
             self.seed_spin.setValue(int(s["seed"]))
-            noise = s["algorithm"] in ("random", "triangular", "rgb-noise")
+            noise = s["algorithm"] in SEEDED or s["lowpoly"] >= 2
             self.seed_w.setVisible(noise)
             self.seed_label.setVisible(noise)
             self.f_bri.set_value(s["brightness"])
@@ -516,6 +589,23 @@ class MainWindow(QMainWindow):
             self.f_scale.set_value(s["scale"])
             self.f_scale.set_label("Cell Size" if s["ascii"] else "Pixel Size")
             self.ascii_check.setChecked(bool(s["ascii"]))
+            if not self.chars_edit.hasFocus():
+                self.chars_edit.setText(s["chars"])
+            self.chars_edit.setVisible(bool(s["ascii"]))
+            self.chars_label.setVisible(bool(s["ascii"]))
+            self.f_lowpoly.set_value(s["lowpoly"])
+            self.f_lowpoly.set_label("Low-poly (beta)" if s["lowpoly"] else "Low-poly (off)")
+            self.layers_panel.set_state(s.get("layers") or [], self.src, self._image_id)
+            a = self.anim
+            self.anim_src.setCurrentIndex(self.anim_src.findData(a["source"]))
+            self.anim_target.setCurrentIndex(self.anim_target.findData(a["target"]))
+            self.f_amount.set_value(a["amount"] * 100)
+            self.f_bpm.set_value(a["bpm"])
+            self.boil.setChecked(bool(a["boil"]))
+            on = a["source"] != "off"
+            for w in (self.level_bar, self.level_label, self.anim_target, self.target_label, self.f_amount):
+                w.setVisible(on)
+            self.f_bpm.setVisible(a["source"] == "pulse")
             n_pass = len(s.get("then") or [])
             self.pass_info.setText(f"+{n_pass} layered pass" + ("es" if n_pass > 1 else ""))
             self.pass_row.setVisible(bool(n_pass))
@@ -556,13 +646,23 @@ class MainWindow(QMainWindow):
             parts.append("--invert")
         if s["ascii"]:
             parts.append("--ascii")
-        if s.get("then"):
+        if s["chars"] != DEFAULTS["chars"]:
+            parts.append('--chars "' + s["chars"].replace('"', '\\"') + '"')
+        if s["lowpoly"]:
+            parts.append(f"--lowpoly {s['lowpoly']}")
+        if s.get("then") or s.get("layers"):
             return "opendither \"input.jpg\" --recipe my-look.recipe.json   (layered recipes need a recipe file)"
         if not s["adaptive"] and s["colorMode"] != "original":
             parts.append(f'-p "{self.preset_id or ",".join(self.colors)}"')
         if self.export_scale > 1:
             parts.append(f"--export-scale {self.export_scale}")
         return " ".join(parts)
+
+    def _base_style(self, algo):
+        """A layer recipe that keeps the current palette and color mode."""
+        s = self.settings
+        return {"algorithm": algo, "colorMode": s["colorMode"], "palette": self.preset_id or list(self.colors),
+                "adaptive": s["adaptive"]}
 
     def _palette_chosen(self, i):
         pid = self.pal_combo.itemData(i)
@@ -647,10 +747,11 @@ class MainWindow(QMainWindow):
             return
         self._busy = True
         self._job += 1
-        job, img, rec = self._job, self.preview, self.recipe()
+        job, img, rec = self._job, self.preview, self.frame_recipe()
         if self.proxy_factor < 1:
             rec["scale"] = max(1, round(rec["scale"] * self.proxy_factor))
-        QTimer.singleShot(150, lambda: self.busy_label.setVisible(self._busy))
+        if not (self.live or self.animating()):  # live sources render continuously: no flicker
+            QTimer.singleShot(150, lambda: self.busy_label.setVisible(self._busy))
 
         def work():
             try:
@@ -669,6 +770,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"Render failed: {res}", 6000)
         elif self.preview is not None and res.image.shape[:2] == self.preview.shape[:2]:
             self.result = res
+            self._record_push(res.image)
             self.extracted = res.palette if self.settings["adaptive"] else None
             pm = np_to_pixmap(res.image)
             self.canvas.set_result(pm)
@@ -683,7 +785,7 @@ class MainWindow(QMainWindow):
         """Full-resolution result (re-renders when the preview is a proxy)."""
         if self.src is None:
             return None
-        if self.proxy_factor == 1 and self.result is not None:
+        if self.proxy_factor == 1 and self.result is not None and not (self.live or self.animating()):
             return self.result
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
@@ -696,7 +798,7 @@ class MainWindow(QMainWindow):
 
     # ================================================================ documents
     def open_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open Image", self._last_dir(), IMAGE_FILTER + ";;All files (*)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open Image or Video", self._last_dir(), IMAGE_FILTER + ";;All files (*)")
         if path:
             self.open_path(path)
 
@@ -707,6 +809,10 @@ class MainWindow(QMainWindow):
                 self.apply_recipe(json.loads(p.read_text(encoding="utf-8")))
             except Exception as ex:
                 self._warn("Recipe", f"Could not read recipe:\n{ex}")
+            return
+        if p.suffix.lower() in VIDEO_EXT:
+            QSettings().setValue("lastDir", str(p.parent))
+            self.open_video(p)
             return
         try:
             with Image.open(p) as im:
@@ -722,7 +828,9 @@ class MainWindow(QMainWindow):
         from .sample import make_sample
         self.load_array(np.asarray(make_sample().convert("RGBA")).copy(), "sample.png")
 
-    def load_array(self, arr, name):
+    def load_array(self, arr, name, keep_live=False):
+        if not keep_live:
+            self.stop_live()
         h, w = arr.shape[:2]
         if w * h > 100_000_000:
             self._warn("Open Image", "Image is too large (max 100 megapixels).")
@@ -730,6 +838,7 @@ class MainWindow(QMainWindow):
         self.src = arr
         self.name = name
         self.result = None
+        self._image_id += 1
         self.proxy_factor = 1.0
         self.preview = arr
         if ENGINE != "numba" and w * h > PROXY_PIXELS:
@@ -747,6 +856,9 @@ class MainWindow(QMainWindow):
         self.request_render()
 
     def close_doc(self):
+        if self.recorder:
+            self._stop_record()
+        self.stop_live()
         self.src = self.preview = self.result = None
         self.canvas.clear()
         self.navigator.set_source(None)
@@ -758,10 +870,17 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Open an image first", 3000)
             return
         stem = Path(self.name).stem
+        images = "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif);;ASCII text (*.txt)"
+        video = self.live and self.live["kind"] == "video"
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Image", str(Path(self._last_dir()) / f"{stem}-dithered.png"),
-            "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif);;ASCII text (*.txt)")
+            self, "Export Video" if video else "Export Image",
+            str(Path(self._last_dir()) / f"{stem}-dithered.{'mp4' if video else 'png'}"),
+            ("MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif);;" + images.replace("PNG", "Current frame PNG", 1))
+            if video else images)
         if not path:
+            return
+        if video and Path(path).suffix.lower() in (".mp4", ".webm", ".gif", ".mov", ".mkv"):
+            self.export_video(path)
             return
         res = self.full_result()
         kw = {"lossless": True} if path.lower().endswith(".webp") else {}
@@ -883,7 +1002,9 @@ class MainWindow(QMainWindow):
             self.st["size"].setText("No document")
         self.st["algo"].setText(f"{ALGO_NAMES[s['algorithm']]}" + (f" · {s['scale']}px" if s["scale"] > 1 else "")
                                 + f" · {dict(rgb='RGB', original='Original colors').get(s['colorMode'], 'Luminance')}"
-                                + (" · ASCII" if s["ascii"] else "") + (f" · +{len(s['then'])} pass" if s.get("then") else ""))
+                                + (" · ASCII" if s["ascii"] else "") + (" · low-poly" if s["lowpoly"] else "")
+                                + (f" · {len(s['layers'])} layers" if s.get("layers") else "")
+                                + (f" · +{len(s['then'])} pass" if s.get("then") else "") + (" · live" if self.live else ""))
         self.st["palette"].setText(colors + (" (adaptive)" if s["adaptive"] else ""))
         self.st["time"].setText(f"{self.result.ms:.0f} ms" + (" (proxy)" if self.proxy_factor < 1 else "")
                                 if self.result is not None and has else "")
@@ -942,5 +1063,9 @@ class MainWindow(QMainWindow):
         qs = QSettings()
         qs.setValue("geometry", self.saveGeometry())
         qs.setValue("recipe", json.dumps(self.recipe()))
+        if self.recorder:
+            self._stop_record()
+        self.stop_live()
+        self._stop_mic()
         self._pool.shutdown(wait=False, cancel_futures=True)
         super().closeEvent(e)

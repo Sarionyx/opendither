@@ -1,0 +1,319 @@
+"""Live sources for the desktop app: video files, the camera, the microphone, animation and recording.
+
+Qt Multimedia plays video and the camera (it ships with PySide6). ffmpeg, when on PATH, adds the
+video-sound driver, recording and video export.
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import numpy as np
+from PySide6.QtCore import QThread, QTimer, QUrl, Qt, Signal
+from PySide6.QtMultimedia import (
+    QAudioFormat, QAudioOutput, QAudioSource, QCamera, QMediaCaptureSession, QMediaDevices, QMediaPlayer, QVideoSink,
+)
+from PySide6.QtWidgets import QFileDialog, QProgressDialog
+
+from .. import ENGINE
+from .. import video as V
+
+RECORD_FPS = 30
+LEVEL_FPS = 30  # video-sound levels are sampled on this grid
+
+
+class _Job(QThread):
+    """Runs a function off the UI thread."""
+    done = Signal(object)
+
+    def __init__(self, fn, parent):
+        super().__init__(parent)
+        self.fn = fn
+
+    def run(self):
+        try:
+            self.done.emit(self.fn())
+        except Exception as ex:  # reported in the UI
+            self.done.emit(ex)
+
+
+class MediaMixin:
+    """Mixed into MainWindow. Needs: load_array, request_render, sync, _warn, statusBar, canvas, name."""
+
+    def _init_media(self):
+        self.anim = dict(V.DEFAULT_ANIM)
+        self.level = 0.0
+        self.frame = 0
+        self.live = None          # {"kind": "video"|"camera", ...}
+        self.recorder = None
+        self._mic = None
+        self._jobs = []
+        self._tick_timer = QTimer(self)
+        self._tick_timer.setInterval(33)
+        self._tick_timer.timeout.connect(self._tick)
+
+    # ---------------------------------------------------------------- state
+    def animating(self):
+        return self.anim["source"] != "off" or bool(self.anim["boil"])
+
+    def frame_recipe(self):
+        rec = V.animate(self.recipe(), self.anim, self.level, self.frame)
+        self.frame += 1
+        return rec
+
+    def _update_timer(self):
+        on = bool(self.live or self.animating() or self.recorder)
+        if on and not self._tick_timer.isActive():
+            self._tick_timer.start()
+        elif not on:
+            self._tick_timer.stop()
+
+    def set_anim(self, key, value):
+        self.anim[key] = value
+        if key == "source":
+            self._stop_mic()
+            if value == "mic":
+                self._start_mic()
+            elif value == "media" and not (self.live and self.live["kind"] == "video"):
+                self.statusBar().showMessage("Open a video file to use its sound", 4000)
+            if value == "off":
+                self.level = 0.0
+        self._update_timer()
+        self.sync()
+        self.request_render()
+
+    def _run(self, fn, then):
+        job = _Job(fn, self)
+        job.done.connect(then)
+        job.finished.connect(lambda: self._jobs.remove(job))
+        self._jobs.append(job)
+        job.start()
+
+    # ---------------------------------------------------------------- video files and camera
+    def open_video(self, path):
+        self.stop_live()
+        player, sink, out = QMediaPlayer(self), QVideoSink(self), QAudioOutput(self)
+        player.setVideoSink(sink)
+        player.setAudioOutput(out)
+        player.setLoops(QMediaPlayer.Infinite)
+        player.errorOccurred.connect(lambda _e, msg: self._warn("Video", f"Could not play {Path(path).name}:\n{msg}"))
+        player.playbackStateChanged.connect(lambda _s: self._update_live_buttons())
+        sink.videoFrameChanged.connect(self._on_frame)
+        self.live = {"kind": "video", "player": player, "sink": sink, "out": out, "path": str(path),
+                     "levels": None, "first": True, "name": Path(path).name}
+        player.setSource(QUrl.fromLocalFile(str(path)))
+        player.play()
+        self._update_live_buttons()
+        self._update_timer()
+        try:
+            V.ffmpeg_path()
+        except RuntimeError:
+            return  # plays fine; the video-sound driver and export need ffmpeg
+        live = self.live
+        self._run(lambda: V.audio_levels(path, LEVEL_FPS),
+                  lambda r: live.__setitem__("levels", None if isinstance(r, Exception) else r))
+
+    def toggle_camera(self):
+        if self.live and self.live["kind"] == "camera":
+            self.stop_live()
+            return
+        if not QMediaDevices.videoInputs():
+            self._warn("Camera", "No camera was found.")
+            return
+        self.stop_live()
+        cam, session, sink = QCamera(QMediaDevices.defaultVideoInput(), self), QMediaCaptureSession(self), QVideoSink(self)
+        session.setCamera(cam)
+        session.setVideoSink(sink)
+        sink.videoFrameChanged.connect(self._on_frame)
+        cam.errorOccurred.connect(lambda _e, msg: self._warn("Camera", f"Camera unavailable:\n{msg}"))
+        self.live = {"kind": "camera", "camera": cam, "session": session, "sink": sink, "first": True, "name": "Camera"}
+        cam.start()
+        self._update_live_buttons()
+        self._update_timer()
+
+    def toggle_play(self):
+        if self.live and self.live["kind"] == "video":
+            p = self.live["player"]
+            p.pause() if p.playbackState() == QMediaPlayer.PlayingState else p.play()
+
+    def stop_live(self):
+        """Stops the video or camera; the last frame stays open as a normal document."""
+        live, self.live = self.live, None
+        if not live:
+            return
+        if live["kind"] == "video":
+            live["player"].stop()
+            live["player"].deleteLater()
+        else:
+            live["camera"].stop()
+            live["camera"].deleteLater()
+        live["sink"].videoFrameChanged.disconnect(self._on_frame)
+        if self.src is not None:
+            self.name = Path(live["name"]).stem + " frame.png"
+        self._update_live_buttons()
+        self._update_timer()
+        self.sync()
+
+    def _on_frame(self, frame):
+        live = self.live
+        if not live or self._busy or not frame.isValid():
+            return
+        img = frame.toImage()
+        if img.isNull():
+            return
+        # ponytail: live frames are capped (960 px, or 640 without numba) to keep the frame rate usable
+        w, h = V.fit_size(img.width(), img.height(), V.LIVE_MAX if ENGINE == "numba" else 640)
+        if (w, h) != (img.width(), img.height()):
+            img = img.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        from .window import np_to_pixmap, qimage_to_np
+        arr = qimage_to_np(img)
+        if live["first"] or self.src is None or self.src.shape != arr.shape:
+            live["first"] = False
+            self.load_array(arr, live["name"], keep_live=True)
+            return
+        self.src = self.preview = arr
+        self.canvas.original = np_to_pixmap(arr)
+        self.canvas.update()
+        self.request_render()
+
+    def _update_live_buttons(self):
+        vid = bool(self.live and self.live["kind"] == "video")
+        cam = bool(self.live and self.live["kind"] == "camera")
+        self.a_play.setVisible(vid)
+        if vid:
+            playing = self.live["player"].playbackState() == QMediaPlayer.PlayingState
+            self.b_play.setText("Pause" if playing else "Play")
+        self.b_cam.setText("Stop Camera" if cam else "Camera")
+        self.b_rec.setText("Stop Recording" if self.recorder else "Record")
+
+    # ---------------------------------------------------------------- microphone
+    def _start_mic(self):
+        dev = QMediaDevices.defaultAudioInput()
+        if dev.isNull():
+            self._warn("Microphone", "No microphone was found.")
+            self.anim["source"] = "off"
+            return
+        fmt = QAudioFormat()
+        fmt.setSampleRate(16000)
+        fmt.setChannelCount(1)
+        fmt.setSampleFormat(QAudioFormat.Int16)
+        src = QAudioSource(dev, fmt, self)
+        self._mic = (src, src.start())
+
+    def _stop_mic(self):
+        if self._mic:
+            self._mic[0].stop()
+            self._mic[0].deleteLater()
+            self._mic = None
+
+    # ---------------------------------------------------------------- the loop
+    def _tick(self):
+        a, raw = self.anim, 0.0
+        if a["source"] == "pulse":
+            raw = V.pulse(time.monotonic(), float(a["bpm"]))
+        elif a["source"] == "mic" and self._mic:
+            data = bytes(self._mic[1].readAll())
+            raw = V.rms_level(np.frombuffer(data[: len(data) // 2 * 2], np.int16) / 32768.0)
+        elif a["source"] == "media" and self.live and self.live.get("levels") is not None and len(self.live["levels"]):
+            levels = self.live["levels"]
+            raw = float(levels[int(self.live["player"].position() / 1000 * LEVEL_FPS) % len(levels)])
+        self.level = V.smooth(self.level, raw)
+        self.level_bar.setValue(int(self.level * 100))
+        playing = self.live and (self.live["kind"] == "camera" or
+                                 self.live["player"].playbackState() == QMediaPlayer.PlayingState)
+        if self.animating() and not playing and not self._busy:
+            self.request_render()
+        if self.recorder:
+            self._record_fill()
+
+    # ---------------------------------------------------------------- recording
+    def toggle_record(self):
+        if self.recorder:
+            self._stop_record()
+            return
+        if self.result is None:
+            self.statusBar().showMessage("Open an image, a video or the camera first", 3000)
+            return
+        try:
+            V.ffmpeg_path()
+        except RuntimeError as ex:
+            self._warn("Record", str(ex))
+            return
+        stem = Path(self.name).stem
+        path, _ = QFileDialog.getSaveFileName(self, "Record Video", str(Path(self._last_dir()) / f"{stem}-live.mp4"),
+                                              "MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif)")
+        if not path:
+            return
+        h, w = self.result.image.shape[:2]
+        try:
+            enc = V.Encoder(path, w, h, RECORD_FPS, scale=self.export_scale)
+        except (OSError, RuntimeError) as ex:
+            self._warn("Record", str(ex))
+            return
+        self.recorder = {"enc": enc, "t0": time.monotonic(), "n": 0, "last": self.result.image, "path": path}
+        self._update_live_buttons()
+        self._update_timer()
+        self.statusBar().showMessage("Recording what you see. For a video file with its sound, use Export instead.", 5000)
+
+    def _record_push(self, image):
+        if self.recorder and image.shape == self.recorder["last"].shape:
+            self.recorder["last"] = image
+            self._record_fill()
+
+    def _record_fill(self):
+        """Write frames up to now at a constant rate, repeating the latest result."""
+        r = self.recorder
+        target = int((time.monotonic() - r["t0"]) * RECORD_FPS) + 1
+        try:
+            while r["n"] < target:
+                r["enc"].write(r["last"])
+                r["n"] += 1
+        except OSError as ex:
+            self.recorder = None
+            r["enc"].abort()
+            self._warn("Record", f"Recording stopped:\n{ex}")
+            self._update_live_buttons()
+
+    def _stop_record(self):
+        r, self.recorder = self.recorder, None
+        self._update_live_buttons()
+        self._update_timer()
+        try:
+            r["enc"].close()
+            self.statusBar().showMessage(f"Saved {Path(r['path']).name} ({r['n']} frames)", 5000)
+        except (OSError, RuntimeError) as ex:
+            self._warn("Record", str(ex))
+
+    # ---------------------------------------------------------------- video export (offline, every frame, with sound)
+    def export_video(self, path):
+        src = self.live["path"]
+        anim = dict(self.anim)
+        if anim["source"] == "mic":
+            anim["source"] = "off"  # the microphone can't follow an offline render
+        rec, scale = self.recipe(), self.export_scale
+        dlg = QProgressDialog("Rendering every frame…", "Cancel", 0, 100, self)
+        dlg.setWindowTitle("Export Video")
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        state = {"done": 0, "total": 1, "cancel": False}
+        dlg.canceled.connect(lambda: state.__setitem__("cancel", True))
+        timer = QTimer(dlg)
+        timer.timeout.connect(lambda: dlg.setValue(int(state["done"] * 100 / max(1, state["total"]))))
+        timer.start(100)
+
+        def progress(done, total):
+            state["done"], state["total"] = done, total
+
+        def work():
+            return V.render_video(src, path, rec, anim=anim, export_scale=scale, progress=progress,
+                                  cancelled=lambda: state["cancel"])
+
+        def finished(r):
+            timer.stop()
+            dlg.close()
+            if isinstance(r, Exception):
+                self._warn("Export Video", str(r))
+            elif not state["cancel"]:
+                self.statusBar().showMessage(f"Exported {Path(path).name} ({r} frames)", 5000)
+
+        self._run(work, finished)
