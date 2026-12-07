@@ -365,7 +365,8 @@ class MainWindow(QMainWindow):
         # ---- Color
         s = Section("Color")
         self.mode_seg = Segmented([("luminance", "Luminance", "Map brightness onto the palette (duotone style)"),
-                                   ("rgb", "RGB", "Match full colors against the palette")])
+                                   ("rgb", "RGB", "Match full colors against the palette"),
+                                   ("original", "Original", "Keep the image's own colors: pixelate, no palette")])
         self.mode_seg.changed.connect(lambda m: self.set("colorMode", m))
         s.add_row("Mode", self.mode_seg)
         self.pal_combo = QComboBox()
@@ -401,6 +402,23 @@ class MainWindow(QMainWindow):
         self.f_scale = SliderField("Pixel Size", 1, 32, 1, 0, 1)
         self.f_scale.valueChanged.connect(lambda val: self.set("scale", int(val)))
         s.add_row(None, self.f_scale)
+        self.ascii_check = QCheckBox("ASCII art (export .txt for the text)")
+        self.ascii_check.toggled.connect(lambda on: self.set("ascii", on))
+        s.add_row("", self.ascii_check)
+        passes = QWidget()
+        pl = QHBoxLayout(passes)
+        pl.setContentsMargins(0, 0, 0, 0)
+        self.pass_info = QLabel()
+        self.pass_info.setObjectName("hint")
+        drop = QPushButton("Remove")
+        drop.setProperty("small", True)
+        drop.setToolTip("Layered passes come from recipes and Looks; edit them in the Recipe tab")
+        drop.clicked.connect(lambda: self.set("then", []))
+        pl.addWidget(self.pass_info, 1)
+        pl.addWidget(drop)
+        self.pass_label = field_label("Passes")
+        s.add_row(self.pass_label, passes)
+        self.pass_row = passes
         self.exp_combo = QComboBox()
         for k in (1, 2, 3, 4, 6, 8):
             self.exp_combo.addItem(f"{k}×", k)
@@ -468,7 +486,7 @@ class MainWindow(QMainWindow):
             i = self.algo_combo.findData(s["algorithm"])
             self.algo_combo.setCurrentIndex(i)
             diffusion = s["algorithm"] in KERNELS  # serpentine only applies to kernel diffusion
-            spreads = s["algorithm"] not in KERNELS and s["algorithm"] not in ("riemersma", "dot-diffusion")
+            spreads = s["algorithm"] not in KERNELS and s["algorithm"] not in ("riemersma", "dot-diffusion", "knoll-8")
             self.f_strength.set_label("Spread %" if spreads else "Diffusion %")
             self.f_strength.set_value(s["strength"] * 100)
             self.f_strength.setEnabled(s["algorithm"] != "threshold")
@@ -476,22 +494,32 @@ class MainWindow(QMainWindow):
             self.serp.setVisible(diffusion)
             self.serp_label.setVisible(diffusion)
             self.seed_spin.setValue(int(s["seed"]))
-            self.seed_w.setVisible(s["algorithm"] == "random")
-            self.seed_label.setVisible(s["algorithm"] == "random")
+            noise = s["algorithm"] in ("random", "triangular", "rgb-noise")
+            self.seed_w.setVisible(noise)
+            self.seed_label.setVisible(noise)
             self.f_bri.set_value(s["brightness"])
             self.f_con.set_value(s["contrast"])
             self.f_sat.set_value(s["saturation"])
-            self.f_sat.setEnabled(s["colorMode"] == "rgb")
+            self.f_sat.setEnabled(s["colorMode"] != "luminance")
             self.f_gam.set_value(s["gamma"])
             self.f_shp.set_value(s["sharpen"])
             self.inv.setChecked(bool(s["invert"]))
             self.mode_seg.set_value(s["colorMode"])
             self.pal_combo.setCurrentIndex(self.pal_combo.findData(self.preset_id or "__custom"))
-            self.pal_combo.setEnabled(not s["adaptive"])
+            original = s["colorMode"] == "original"
+            self.pal_combo.setEnabled(not s["adaptive"] and not original)
+            self.swatches.setEnabled(not original)
+            self.f_adapt.setEnabled(not original)
             self.f_adapt.set_value(s["adaptive"])
             self.f_adapt.set_label("Adaptive" if s["adaptive"] else "Adaptive (off)")
             self.keep_btn.setVisible(bool(s["adaptive"]))
             self.f_scale.set_value(s["scale"])
+            self.f_scale.set_label("Cell Size" if s["ascii"] else "Pixel Size")
+            self.ascii_check.setChecked(bool(s["ascii"]))
+            n_pass = len(s.get("then") or [])
+            self.pass_info.setText(f"+{n_pass} layered pass" + ("es" if n_pass > 1 else ""))
+            self.pass_row.setVisible(bool(n_pass))
+            self.pass_label.setVisible(bool(n_pass))
             self._render_swatches()
             if not self.recipe_edit.hasFocus():
                 self.recipe_edit.setPlainText(json.dumps(self.recipe(), indent=2))
@@ -526,7 +554,11 @@ class MainWindow(QMainWindow):
             parts.append("--no-serpentine")
         if s["invert"]:
             parts.append("--invert")
-        if not s["adaptive"]:
+        if s["ascii"]:
+            parts.append("--ascii")
+        if s.get("then"):
+            return "opendither \"input.jpg\" --recipe my-look.recipe.json   (layered recipes need a recipe file)"
+        if not s["adaptive"] and s["colorMode"] != "original":
             parts.append(f'-p "{self.preset_id or ",".join(self.colors)}"')
         if self.export_scale > 1:
             parts.append(f"--export-scale {self.export_scale}")
@@ -728,7 +760,7 @@ class MainWindow(QMainWindow):
         stem = Path(self.name).stem
         path, _ = QFileDialog.getSaveFileName(
             self, "Export Image", str(Path(self._last_dir()) / f"{stem}-dithered.png"),
-            "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif)")
+            "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif);;ASCII text (*.txt)")
         if not path:
             return
         res = self.full_result()
@@ -836,7 +868,9 @@ class MainWindow(QMainWindow):
     def _update_status(self):
         s = self.settings
         has = self.src is not None
-        n = s["adaptive"] or len(self.colors)
+        # the last pass decides the output colors (layered recipes)
+        n = len(self.result.palette) if self.result is not None else (s["adaptive"] or len(self.colors))
+        colors = f"{n} colors" if n else "original colors"
         z = f"{self.canvas.zoom * 100:.4g}%"
         self.st["zoom"].setText(z if has else "—")
         if has:
@@ -848,12 +882,13 @@ class MainWindow(QMainWindow):
         else:
             self.st["size"].setText("No document")
         self.st["algo"].setText(f"{ALGO_NAMES[s['algorithm']]}" + (f" · {s['scale']}px" if s["scale"] > 1 else "")
-                                + f" · {'RGB' if s['colorMode'] == 'rgb' else 'Luminance'}")
-        self.st["palette"].setText(f"{n} colors" + (" (adaptive)" if s["adaptive"] else ""))
+                                + f" · {dict(rgb='RGB', original='Original colors').get(s['colorMode'], 'Luminance')}"
+                                + (" · ASCII" if s["ascii"] else "") + (f" · +{len(s['then'])} pass" if s.get("then") else ""))
+        self.st["palette"].setText(colors + (" (adaptive)" if s["adaptive"] else ""))
         self.st["time"].setText(f"{self.result.ms:.0f} ms" + (" (proxy)" if self.proxy_factor < 1 else "")
                                 if self.result is not None and has else "")
         self.st["engine"].setText(f"engine: {ENGINE}")
-        label = f"{self.name} @ {z} ({ALGO_NAMES[s['algorithm']]}, {n} colors)"
+        label = f"{self.name} @ {z} ({ALGO_NAMES[s['algorithm']]}, {colors})"
         self.doc_tabs.setTabText(0, label)
         self.setWindowTitle(f"{label} — OpenDither" if has else "OpenDither")
 
