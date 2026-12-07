@@ -1,0 +1,3 @@
+//! OpenDither for Rust. The engine implements `spec/ALGORITHMS.md` and reproduces
+//! `spec/test-vectors.json` bit for bit, like the JavaScript and Python versions.
+pub mod engine;

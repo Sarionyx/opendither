@@ -1,0 +1,23 @@
+[package]
+name = "opendither"
+version = "0.2.0"
+edition = "2021"
+description = "OpenDither: open-source image dithering. Rust engine, CLI and Windows desktop app."
+license = "MIT"
+repository = "https://github.com/Sarionyx/opendither"
+
+[[bin]]
+name = "OpenDither"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[dependencies]
+serde_json = "1.0.157"
+
+[dev-dependencies]
+sha2 = "0.11.3"
