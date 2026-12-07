@@ -16,6 +16,12 @@ Images, recipe files, pasted palettes and `<open-dither>` attributes are treated
   are ignored, and palettes are limited to 256 colors so a recipe cannot request unbounded work.
 - **Desktop apps and CLIs** (Python and Rust): refuse decompression-bomb images (over ~89 megapixels), show file names
   and errors as plain text, and never execute code from files.
+- **Videos** (desktop apps and CLIs): decoded and encoded by FFmpeg, which you install yourself.
+  OpenDither runs `ffmpeg` and `ffprobe` as separate processes with an argument list, never through
+  a shell, and passes file names as `file:` URLs so a file name can't be read as an option or a
+  network protocol. Keep FFmpeg up to date, since it parses the video files.
+- **Camera and microphone**: used only while you have them turned on, processed locally, and never
+  recorded unless you press *Record*. The web app asks the browser for permission each time.
 - **Website component**: reads only its own attributes. Cross-origin images without CORS headers
   are shown undithered rather than failing.
 - **CI**: the test workflow has read-only repository access. Only the release workflow, which runs

@@ -2,8 +2,8 @@
 
 [![tests](https://github.com/Sarionyx/opendither/actions/workflows/test.yml/badge.svg)](https://github.com/Sarionyx/opendither/actions/workflows/test.yml)
 
-**Free, open-source image dithering for everyone** — a desktop app, a web app, a drop-in website
-component, command-line tools and libraries for JavaScript, Python and Rust. All of them share one
+**Free, open-source dithering for images, videos and your camera** — desktop apps, a web app, a
+drop-in website component, command-line tools and libraries for JavaScript, Python and Rust. All of them share one
 engine spec, so a look you design in one works identically in the others.
 
 ### ▶ [Try it in your browser](https://sarionyx.github.io/opendither/) — no install, nothing is uploaded
@@ -20,43 +20,60 @@ engine spec, so a look you design in one works identically in the others.
 
 | | |
 |---|---|
-| **Windows** (native Rust app, 19 MB) | [OpenDither-Windows.exe](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Windows.exe) |
-| Windows command line | [opendither-cli-Windows.exe](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Windows.exe) |
-| **macOS** (Apple silicon) | [OpenDither-macOS.zip](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-macOS.zip) |
+| **Windows** (native Rust app) | [OpenDither-Windows.exe](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Windows.exe) |
+| **macOS** (native Rust app, Apple silicon and Intel) | [OpenDither-macOS.zip](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-macOS.zip) |
 | **Linux** (x64) | [OpenDither-Linux.tar.gz](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Linux.tar.gz) |
-| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.2.0-py3-none-any.whl[gui]"` |
+| Command line | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-macOS) |
+| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.3.0-py3-none-any.whl[gui]"` |
 
-The Windows app is portable: no installer, just run it (drop an image on it to open that image).
-The macOS and Linux apps are the Python version, packaged. The Python build for Windows is also on
-the releases page as `OpenDither-Windows-Python.exe`.
+The Windows and macOS apps are written in Rust and are portable: no installer, just run them (drop
+an image or a video on the window to open it). The Linux app is the Python version, packaged. The
+Python builds for Windows and macOS are also on the releases page.
 
-The apps are not code-signed yet, so the first launch shows a warning: on Windows click
-*More info ▸ Run anyway*; on macOS right-click the app and choose *Open*.
+**Videos** need [FFmpeg](https://ffmpeg.org) in the desktop apps and CLIs (`winget install ffmpeg`,
+`brew install ffmpeg` or `sudo apt install ffmpeg`). The web app doesn't need it.
 
-![OpenDither for Windows, written in Rust](docs/screenshot-rust.png)
+The apps are not code-signed yet, so the first launch shows a warning. On Windows click
+*More info ▸ Run anyway*. On macOS, open the app once, then go to *System Settings ▸ Privacy &
+Security* and click *Open Anyway*.
+
+![The Rust app on Windows: the Color Split look, with four detected color groups styled as layers](docs/screenshot-rust.png)
 
 ## Features
 
-- **43 algorithms**
+- **Videos and the camera**: open a video or turn on your camera, see it dithered live, export an
+  MP4, WebM or GIF with the original sound, or record what you see
+- **Sound-reactive**: the microphone, the video's own sound or a BPM pulse moves the pixel size,
+  strength, brightness, contrast, gamma, low-poly, seed or flashes the image. *Boil* redraws the
+  noise every frame
+- **Layers**: detect the image's color groups or tones, then give each layer its own style: any look
+  or algorithm, pixel size and characters. Layers can also select edges, a hue range or a
+  brightness range
+- **79 algorithms**
   - Error diffusion: Floyd–Steinberg, False Floyd–Steinberg, Jarvis–Judice–Ninke, Stucki, Burkes,
-    Sierra, Sierra Two-Row, Sierra Lite, Atkinson, Stevenson–Arce, Fan, Shiau–Fan, Shiau–Fan 2,
-    simple 2D, horizontal, **Riemersma** (Hilbert curve) and **Knuth's dot diffusion**
-  - Pattern: **Knoll pattern dithering**, great with color palettes
-  - Ordered: **blue noise**, Bayer 2×2 to 16×16, clustered dot, halftone 8 and 16, diamonds,
-    squares, crosses, grid, crosshatch, zigzag, spiral, bricks, lines, diagonals and **rings**
-  - Noise: seeded random, triangular, per-channel RGB, interleaved gradient
+    Sierra (three kinds), Atkinson, Stevenson–Arce, Fan, Shiau–Fan 1 and 2, simple 2D, horizontal,
+    vertical, diagonal, wide fan, cross, noisy and blue-noise Floyd, edge-enhanced Floyd,
+    **Riemersma** (Hilbert curve), spiral and Z-order scans, and **Knuth's dot diffusion**
+  - Pattern: **Knoll pattern dithering** (8 and 4), engraving and isolines
+  - Ordered: **blue noise**, Bayer 2×2 to 32×32, clustered dot, halftone 8 and 16, RGB halftone,
+    diamonds, squares, crosses, grid, crosshatch, zigzag, spiral, bricks, offset dots, donuts,
+    stars, triangles, weave, waves, lines, diagonals, **rings, sunburst and vortex**
+  - Noise: seeded random, triangular, per-channel RGB, interleaved gradient, value noise, clouds,
+    blocks, lines, columns and Roberts' R2
+  - Glitch: **pixel sorting** (horizontal and vertical) and row shift
   - Threshold (no dithering)
-- **ASCII art**: every block becomes a character; export the image or the text
+- **ASCII art** with your own characters; export the image or the text
+- **Low-poly** (experimental): the image becomes flat triangles before dithering
 - **Pixelate** in the image's original colors
 - **Layered recipes**: chain passes, e.g. pixelate then halftone
-- **Looks**: 24 one-click styles (Newspaper, Riso Print, ASCII Terminal, Pop Mosaic, Vaporwave…)
+- **Looks**: 36 one-click styles (Newspaper, Riso Print, ASCII Terminal, Signal Crash, Color Split,
+  Low Poly, Neon Edges, Pixel Sort, VHS Shift…)
 - **Palettes**: 16 presets, custom palettes (paste hex codes), or **adaptive** palettes extracted from the image
 - **Three color modes**: *Luminance* maps brightness onto the palette (duotones, tritones); *RGB*
   matches full colors; *Original* keeps the image's colors
 - **Adjustments**: brightness, contrast, saturation, gamma, sharpen, invert
 - **Pixel size** for chunky retro looks, plus nearest-neighbour **export upscaling**
-- **Live webcam** mode in the web app
-- **Animated GIF / WebP / APNG** in the CLIs
+- **Animated GIF / WebP / APNG** and **videos** in the CLIs
 - **Recipes**: every setting as a small JSON file, portable between all OpenDither apps
 - Pro-app interface: dark theme, tools bar, Properties panel, Navigator, split before/after compare,
   zoom and pan
@@ -67,7 +84,7 @@ The apps are not code-signed yet, so the first launch shows a warning: on Window
 
 | | What | Where |
 |---|---|---|
-| 🖥️ | **Windows app** in Rust, plus a Rust CLI | [Download](#download), or [`rust/`](rust) |
+| 🖥️ | **Windows and macOS app** in Rust, plus a Rust CLI | [Download](#download), or [`rust/`](rust) |
 | 🖥️ | **Desktop app** in Python (Windows, macOS, Linux) | [Download](#download), or [`python/`](python) |
 | 🌐 | **Web app** — runs in the browser, nothing is uploaded | [Open it](https://sarionyx.github.io/opendither/), or [`web/`](web) |
 | 🧩 | **Website add-on** — `<open-dither>` element and `OpenDither.auto()` | [`js/`](js) |
@@ -83,6 +100,8 @@ opendither photo.jpg --ascii -o art.txt               # ASCII art as text
 opendither photo.jpg -m original --scale 12           # pixelate in the original colors
 opendither photos/ -o out/ --recipe my-look.json --export-scale 4
 opendither clip.gif --look pocket-console             # every frame, timing kept
+opendither clip.mp4 --look signal-crash -o out.mp4    # a video, sound kept (needs FFmpeg)
+opendither clip.mp4 --react media --react-target scale --amount 0.8   # pixels follow the sound
 opendither --list                                     # algorithms, looks and palettes
 ```
 
@@ -106,7 +125,7 @@ result.save("photo-dithered.png")
 
 ```bash
 cd rust
-cargo run --release --bin OpenDither                  # the Windows app
+cargo run --release --bin OpenDither                  # the app
 cargo run --release --bin opendither-cli -- --list    # the CLI
 cargo test --release                                  # vectors, CLI and UI tests
 ```
@@ -147,12 +166,16 @@ for every attribute and the JavaScript API.
 ## Recipes
 
 A recipe is the full set of settings as JSON. It can start from a look, override anything, and
-chain further passes with `then`:
+chain further passes with `then`, and restyle parts of the image with `layers`:
 
 ```json
 {
   "colorMode": "original",
   "scale": 10,
+  "layers": [
+    { "select": "group", "groups": 4, "group": 0, "recipe": { "look": "ascii-terminal" } },
+    { "select": "edge", "min": 16, "recipe": { "algorithm": "threshold", "palette": ["#ffffff"] } }
+  ],
   "then": [{ "look": "newspaper", "contrast": 25 }]
 }
 ```
@@ -171,14 +194,15 @@ it on every push.
 Want OpenDither in Go, C#, Swift, a Photoshop/GIMP plugin, or a Blender add-on? Port the spec,
 make the vectors pass, and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Roadmap: v0.3.0
+## Roadmap
 
-- **36+ new algorithms**
-- **Video support**
-- **Layer detection** for videos and images
-- **Animated effects** in the spirit of [pixelcrash.xyz](https://www.pixelcrash.xyz/)
-- **Sound-reactive** effects
-- **Low-poly add-on** (may be unstable at first)
+v0.3.0 brought video, the camera, layers, sound-reactive animation, low-poly and 36 new algorithms,
+inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/). Ideas for what comes next:
+
+- More animation: keyframes, and several targets at once
+- Layers that follow motion in videos
+- A smoother low-poly (edge-aware triangles), so it can leave *experimental*
+- Code-signed apps, and a Linux build of the Rust app
 
 ## Security
 
@@ -192,7 +216,7 @@ spec/       algorithm spec, palettes, looks, ASCII font, blue-noise table, test 
 js/         JavaScript library + <open-dither> web component (zero dependencies), tests
 web/        browser app (static files, no build step)
 python/     Python library, CLI and PySide6 desktop app, tests
-rust/       Rust engine, CLI and Windows app (egui), tests
+rust/       Rust engine, CLI and desktop app (egui), tests
 docs/       README images (regenerate with python docs/make_images.py)
 ```
 

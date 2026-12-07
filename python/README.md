@@ -1,6 +1,6 @@
 # OpenDither for Python
 
-Image dithering library, command-line tool and desktop app.
+Image and video dithering library, command-line tool and desktop app.
 
 ```bash
 pip install .            # library + CLI (numpy, Pillow)
@@ -18,6 +18,11 @@ Open, paste (Ctrl+V) or drop an image. Tools: Hand (H), Zoom (Z), Compare (C). H
 original. Drag any slider label to scrub its value, double-click it to reset. Without numba the
 preview uses a smaller proxy for big images; exports are always full resolution.
 
+Open a video or turn on the camera to dither it live, and press *Record* to save what you see.
+*Layers* detects the image's color groups or tones so you can style each one. *Animate* moves a
+setting with the microphone, the video's sound or a BPM pulse. Videos need
+[FFmpeg](https://ffmpeg.org) on PATH.
+
 ## CLI
 
 ```bash
@@ -28,11 +33,11 @@ opendither photo.jpg -a bayer-8 -m rgb --adaptive 8 --export-scale 4 -o big.png
 opendither photos/ -o out/ --recipe my-look.json --format webp
 opendither photo.jpg --ascii -o art.txt              # ASCII art as text (or .png for the image)
 opendither photo.jpg -m original --scale 12          # pixelate in the original colors
+opendither clip.mp4 --look signal-crash -o out.mp4   # video, sound kept (needs FFmpeg)
+opendither clip.mp4 --react media --amount 0.8       # the pixel size follows the sound
+opendither clip.mp4 --react pulse --bpm 128 --react-target contrast --boil
 opendither --list                                  # algorithms, looks, palettes
 ```
-
-For video, extract frames first (for example `ffmpeg -i clip.mp4 frames/%04d.png`), then run
-`opendither frames/ -o out/` and reassemble them.
 
 ## Library
 
@@ -48,6 +53,9 @@ res.save("out.png", scale=2)
 
 od.dither_file("photo.jpg", "out.png", algorithm="halftone-8", palette="riso")
 od.dither(img, look="vaporwave", contrast=10)   # start from a look, override anything
+
+from opendither.video import render_video
+render_video("clip.mp4", "out.mp4", {"look": "low-poly"}, {"source": "media", "target": "scale"})
 ```
 
 Accepts PIL images or numpy arrays (grayscale, RGB or RGBA). Settings follow the recipe format in

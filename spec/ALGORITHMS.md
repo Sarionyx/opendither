@@ -417,3 +417,47 @@ Only the first 8 layers are used; entries that are not objects are skipped.
 
 After the layers, `then` (§11) runs on the composite. The reported palette and text are the base
 pass's.
+
+## 14. Animation (apps and CLI)
+
+Animation is not part of a recipe: it is a separate setting the apps and the CLI use to change the
+recipe for each frame of a video, the camera, or a still image that is redrawn over time.
+
+| key      | default   | meaning |
+|----------|-----------|---------|
+| `source` | `"off"`   | `"off"`, `"mic"` (microphone), `"media"` (the video's own sound) or `"pulse"` |
+| `target` | `"scale"` | the recipe key that moves (table below) |
+| `amount` | 0.6       | 0 – 1 |
+| `bpm`    | 120       | `pulse` only |
+| `boil`   | false     | change the seed every frame |
+
+**Level.** Every source gives a level `ℓ` from 0 to 1.
+
+- Loudness of a block of float samples in −1…1: `min(1, 4 · sqrt(mean(s²)))`, and 0 for an empty
+  block.
+- Smoothing (fast attack, slow release): the new level is `raw` if `raw > ℓ`, else `0.88·ℓ + 0.12·raw`.
+- `mic`: each block of microphone samples, smoothed.
+- `media`: the sound mixed to mono at 8000 Hz. Frame `i` covers the samples `floor(i·8000/fps)` to
+  `floor((i+1)·8000/fps)`, and those levels are smoothed in order.
+- `pulse`: at time `t` seconds, `exp(−5 · frac(t · bpm / 60))`.
+
+**Frame recipe.** If `source` is `"off"` and `boil` is false, the recipe is used as is. Otherwise:
+
+1. Normalize the recipe (§1).
+2. If `source` is not `"off"`, let `L = ℓ · amount`, and move the target's value `v`
+   (`round(x) = floor(x + 0.5)`):
+
+| target       | new value |
+|--------------|-----------|
+| `scale`      | `v + round(15·L)` |
+| `strength`   | `v + L` |
+| `brightness` | `v + 80·L` |
+| `contrast`   | `v + 80·L` |
+| `gamma`      | `v · (1 + 2·L)` |
+| `lowpoly`    | `n = round(v + 40·L)`; `n` if `n ≥ 2`, else 0 |
+| `seed`       | `v + round(1000·L)` |
+| `invert`     | `not v` if `L > 0.5`, else `v` |
+
+3. With `boil`, `seed = seed + frame`, where `frame` counts from 0.
+
+The result is rendered like any recipe, so normalization clamps it again (§1).

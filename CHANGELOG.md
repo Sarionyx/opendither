@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 — video, layers and sound
+
+Inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/).
+
+### New
+- **Videos and the camera, everywhere.** Open a video or turn on the camera in the web app, the
+  Python app or the Rust app and see it dithered live, sound included. Export a video with its
+  sound (MP4, WebM or GIF), or press *Record* to save what you see. The CLIs dither videos too.
+  The desktop apps and CLIs use [FFmpeg](https://ffmpeg.org) for video.
+- **Sound-reactive animation.** The microphone, the video's own sound or a BPM pulse moves the
+  pixel size, strength, brightness, contrast, gamma, low-poly or seed, or flashes the image.
+  *Boil* redraws the noise every frame. The CLIs have `--react`, `--react-target`, `--amount`,
+  `--bpm` and `--boil`.
+- **Layers.** Detect the image's color groups or tones in one click, then give each layer its own
+  style: any look or algorithm, its own pixel size and characters. Layers can also select edges, a
+  hue range or a brightness range. In recipes: `"layers": [ … ]`.
+- **A native macOS app.** The Rust app now runs on macOS (Apple silicon and Intel), with a macOS
+  command line tool next to it.
+- **36 new algorithms** (79 in total), 20 of them designed for OpenDither: new error-diffusion
+  kernels and scan orders, edge-enhanced and noisy Floyd–Steinberg, engraving and isolines, new
+  screens (offset dots, donuts, stars, triangles, weave, waves, sunburst, vortex, RGB halftone),
+  Bayer 32×32, value noise, clouds, Roberts' R2, and glitch effects: pixel sorting and row shift.
+- **Low-poly (experimental)**: `"lowpoly": 14` turns the image into flat triangles first.
+- **Your own ASCII characters**: `"chars": " .:/H4SX#0"`.
+- **12 new Looks** (36 in total): Low Poly, Low Poly Pop, Signal Crash, Edge Ink, Neon Edges,
+  Color Split, Color Splash, Pixel Sort, VHS Shift, Engraving, Sunburst Pop and Binary.
+- The web component accepts `chars` and `lowpoly`, and the spec describes animation (§14).
+
+### Changed
+- The macOS download is now the Rust app. The Python build for macOS is still published as
+  `OpenDither-macOS-Python.zip`.
+
 ## 0.2.0 — the Rust release
 
 ### New
