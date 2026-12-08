@@ -88,14 +88,19 @@ jobs:
           ./target/release/opendither-cli.exe ../js/examples/sample.png -o selftest.png --look newspaper
           ./target/release/opendither-cli.exe ../js/examples/sample.png -o selftest.txt --look ascii-terminal
           test -s selftest.png && test -s selftest.txt
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' > mcp-in.txt
+          ./target/release/opendither-mcp.exe < mcp-in.txt > mcp-out.txt
+          grep -q '"dither_image"' mcp-out.txt
           cp target/release/OpenDither.exe ../OpenDither-Windows.exe
           cp target/release/opendither-cli.exe ../opendither-cli-Windows.exe
+          cp target/release/opendither-mcp.exe ../opendither-mcp-Windows.exe
       - uses: actions/upload-artifact@v4
         with:
           name: rust-windows
           path: |
             OpenDither-Windows.exe
             opendither-cli-Windows.exe
+            opendither-mcp-Windows.exe
 
   rust-macos:
     runs-on: macos-latest
@@ -114,13 +119,16 @@ jobs:
           cargo build --release --target aarch64-apple-darwin
           cargo build --release --target x86_64-apple-darwin
           mkdir -p universal
-          for b in OpenDither opendither-cli; do
+          for b in OpenDither opendither-cli opendither-mcp; do
             lipo -create -output universal/$b target/aarch64-apple-darwin/release/$b target/x86_64-apple-darwin/release/$b
           done
       - name: Self-test and package
         run: |
           ./universal/opendither-cli ../js/examples/sample.png -o selftest.png --look newspaper
           test -s selftest.png
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' > mcp-in.txt
+          ./universal/opendither-mcp < mcp-in.txt > mcp-out.txt
+          grep -q '"dither_image"' mcp-out.txt
           app=OpenDither.app
           mkdir -p $app/Contents/MacOS
           cp universal/OpenDither $app/Contents/MacOS/OpenDither
@@ -145,12 +153,14 @@ jobs:
           codesign --force --deep --sign - $app  # ad-hoc signature, required on Apple silicon
           ditto -c -k --keepParent $app ../OpenDither-macOS.zip
           cp universal/opendither-cli ../opendither-cli-macOS
+          cp universal/opendither-mcp ../opendither-mcp-macOS
       - uses: actions/upload-artifact@v4
         with:
           name: rust-macos
           path: |
             OpenDither-macOS.zip
             opendither-cli-macOS
+            opendither-mcp-macOS
 
   publish:
     needs: [wheel, apps, rust-windows, rust-macos]

@@ -4,4 +4,5 @@ pub mod cli;
 pub mod engine;
 pub mod gui;
 pub mod io;
+pub mod mcp;
 pub mod media;

@@ -3,7 +3,8 @@
 [![tests](https://github.com/Sarionyx/opendither/actions/workflows/test.yml/badge.svg)](https://github.com/Sarionyx/opendither/actions/workflows/test.yml)
 
 **Free, open-source dithering for images, videos and your camera** — desktop apps, a web app, a
-drop-in website component, command-line tools and libraries for JavaScript, Python and Rust. All of them share one
+drop-in website component, command-line tools, an MCP server for Claude Code, and libraries for
+JavaScript, Python and Rust. All of them share one
 engine spec, so a look you design in one works identically in the others.
 
 ### ▶ [Try it in your browser](https://sarionyx.github.io/opendither/) — no install, nothing is uploaded
@@ -24,7 +25,8 @@ engine spec, so a look you design in one works identically in the others.
 | **macOS** (native Rust app, Apple silicon and Intel) | [OpenDither-macOS.zip](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-macOS.zip) |
 | **Linux** (x64) | [OpenDither-Linux.tar.gz](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Linux.tar.gz) |
 | Command line | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-macOS) |
-| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.3.0-py3-none-any.whl[gui]"` |
+| **MCP server** for Claude Code | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-macOS), or any OS with Python ([setup](#claude-code-and-other-ai-assistants-mcp)) |
+| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.3.5-py3-none-any.whl[gui]"` |
 
 The Windows and macOS apps are written in Rust and are portable: no installer, just run them (drop
 an image or a video on the window to open it). The Linux app is the Python version, packaged. The
@@ -41,6 +43,8 @@ Security* and click *Open Anyway*.
 
 ## Features
 
+- **Works with Claude Code**: an MCP server lets Claude dither your images and videos, and see the
+  result, when you ask in plain words
 - **Videos and the camera**: open a video or turn on your camera, see it dithered live, export an
   MP4, WebM or GIF with the original sound, or record what you see
 - **Sound-reactive**: the microphone, the video's own sound or a BPM pulse moves the pixel size,
@@ -89,6 +93,7 @@ Security* and click *Open Anyway*.
 | 🌐 | **Web app** — runs in the browser, nothing is uploaded | [Open it](https://sarionyx.github.io/opendither/), or [`web/`](web) |
 | 🧩 | **Website add-on** — `<open-dither>` element and `OpenDither.auto()` | [`js/`](js) |
 | ⌨️ | **CLIs** — batch-process folders and animations | [`python/`](python), [`rust/`](rust) |
+| 🤖 | **MCP server** — for Claude Code and other AI assistants | [Set it up](#claude-code-and-other-ai-assistants-mcp) |
 | 📚 | **Libraries** — JavaScript (zero dependencies), Python (`numpy`), Rust | [`js/`](js), [`python/`](python), [`rust/`](rust) |
 
 ### Command line
@@ -104,6 +109,43 @@ opendither clip.mp4 --look signal-crash -o out.mp4    # a video, sound kept (nee
 opendither clip.mp4 --react media --react-target scale --amount 0.8   # pixels follow the sound
 opendither --list                                     # algorithms, looks and palettes
 ```
+
+### Claude Code and other AI assistants (MCP)
+
+OpenDither comes with an [MCP](https://modelcontextprotocol.io) server, so Claude Code can use it.
+Add it once, then ask things like *"dither ~/Pictures/cat.jpg with the newspaper look"*, *"turn
+this video into pixel art that pulses with the music"* or *"find the colors of logo.png and give
+each one its own pattern"*. Claude sees a preview of every result.
+
+Pick one of these, depending on what you downloaded:
+
+```bash
+# Windows: the Rust server (opendither-mcp-Windows.exe), nothing else to install
+claude mcp add --scope user opendither -- "C:\Tools\opendither-mcp-Windows.exe"
+
+# macOS: the Rust server (opendither-mcp-macOS)
+chmod +x ~/bin/opendither-mcp-macOS && xattr -d com.apple.quarantine ~/bin/opendither-mcp-macOS
+claude mcp add --scope user opendither -- ~/bin/opendither-mcp-macOS
+
+# Any OS with uv: the Python server, installed on the fly
+claude mcp add --scope user opendither -- uvx --from "opendither[fast] @ https://github.com/Sarionyx/opendither/releases/download/v0.3.5/opendither-0.3.5-py3-none-any.whl" opendither-mcp
+```
+
+`--scope user` makes it available in all your projects. If you `pip install` the Python package
+instead, the command is just `opendither-mcp`. Other MCP clients take the same command in their
+config, e.g. `{"mcpServers": {"opendither": {"command": "/path/to/opendither-mcp"}}}`.
+
+| Tool | What it does |
+|---|---|
+| `dither_image` | dithers an image with a recipe or a look, saves it and returns a preview |
+| `dither_video` | dithers a video with its sound, optionally animated by the sound or a beat (needs FFmpeg) |
+| `detect_colors` | finds the image's color groups, to style each one with a layer |
+| `list_styles` | lists the algorithms, looks and palettes |
+| `check_recipe` | shows how OpenDither reads a recipe |
+
+The server only reads the files Claude names, writes new files next to them, and never replaces an
+existing file unless asked. The Rust and Python servers behave the same: see
+[`spec/MCP.md`](spec/MCP.md).
 
 ### Python
 
@@ -197,7 +239,8 @@ make the vectors pass, and open a pull request. See [CONTRIBUTING.md](CONTRIBUTI
 ## Roadmap
 
 v0.3.0 brought video, the camera, layers, sound-reactive animation, low-poly and 36 new algorithms,
-inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/). Ideas for what comes next:
+inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/), and v0.3.5 an MCP server for Claude Code.
+Ideas for what comes next:
 
 - More animation: keyframes, and several targets at once
 - Layers that follow motion in videos
@@ -212,11 +255,11 @@ cannot send data anywhere. See [SECURITY.md](SECURITY.md) for details and how to
 ## Repository layout
 
 ```
-spec/       algorithm spec, palettes, looks, ASCII font, blue-noise table, test vectors
+spec/       algorithm spec, palettes, looks, ASCII font, blue-noise table, test vectors, MCP tools
 js/         JavaScript library + <open-dither> web component (zero dependencies), tests
 web/        browser app (static files, no build step)
-python/     Python library, CLI and PySide6 desktop app, tests
-rust/       Rust engine, CLI and desktop app (egui), tests
+python/     Python library, CLI, MCP server and PySide6 desktop app, tests
+rust/       Rust engine, CLI, MCP server and desktop app (egui), tests
 docs/       README images (regenerate with python docs/make_images.py)
 ```
 

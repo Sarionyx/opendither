@@ -411,15 +411,11 @@ impl Settings {
         m.insert("ascii".into(), json!(self.ascii));
         m.insert("chars".into(), json!(self.chars));
         m.insert("lowpoly".into(), json!(self.lowpoly));
-        if !self.then.is_empty() {
-            m.insert("then".into(), Value::Array(self.then.iter().map(Settings::to_json).collect()));
-        }
-        if !self.layers.is_empty() {
-            m.insert("layers".into(), Value::Array(self.layers.iter().map(|l| json!({
-                "select": l.select.as_str(), "min": n(l.min), "max": n(l.max),
-                "groups": l.groups, "group": l.group, "recipe": l.recipe.to_json(),
-            })).collect()));
-        }
+        m.insert("then".into(), Value::Array(self.then.iter().map(Settings::to_json).collect()));
+        m.insert("layers".into(), Value::Array(self.layers.iter().map(|l| json!({
+            "select": l.select.as_str(), "min": n(l.min), "max": n(l.max),
+            "groups": l.groups, "group": l.group, "recipe": l.recipe.to_json(),
+        })).collect()));
         Value::Object(m)
     }
 }

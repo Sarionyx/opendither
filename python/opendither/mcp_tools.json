@@ -1,0 +1,98 @@
+[
+  {
+    "name": "list_styles",
+    "title": "List OpenDither styles",
+    "description": "List what OpenDither can do: algorithms (id, name, group), looks (ready-made recipes) and palettes (id and colors). Use the ids in a recipe.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["all", "algorithms", "looks", "palettes"],
+          "description": "What to list. Default all."
+        }
+      },
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "dither_image",
+    "title": "Dither an image",
+    "description": "Dither an image file and save the result. Returns the output path, the palette used and a preview so you can see the result. A recipe is a JSON object; every key is optional. Main keys: look (a look id, other keys override it), algorithm (e.g. floyd-steinberg, atkinson, bayer-8, halftone-8, blue-noise, sunburst, pixel-sort-v), palette (a preset id like 1-bit, newsprint, riso, vapor, or a list of hex colors), colorMode (luminance, rgb or original), scale (pixel size 1-64), strength (0-2), brightness, contrast and saturation (-100 to 100), gamma (0.1-5), sharpen (0-100), invert, adaptive (build an N-color palette from the image), ascii (true for ASCII art), chars (the ASCII characters to use, for the darkest areas first, e.g. ' .:-=+*#%@'), lowpoly (triangle size, experimental), seed, then (a list of recipes applied after) and layers (a list of {select: luminance|edge|hue|group, min, max, groups, group, recipe} that restyle part of the image). Call list_styles for every id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": { "type": "string", "description": "Path of the image to dither (PNG, JPEG, WebP, GIF, BMP or TIFF)." },
+        "output": { "type": "string", "description": "Where to save: .png, .jpg, .webp, .gif or .bmp, or .txt for the ASCII text of an ascii recipe. Default: the input's name plus -dithered.png, in the same folder." },
+        "recipe": { "type": "object", "description": "The settings, as described above. Default: Floyd-Steinberg in black and white." },
+        "export_scale": { "type": "integer", "minimum": 1, "maximum": 16, "description": "Enlarge the saved image this many times, keeping pixels sharp. Default 1." },
+        "overwrite": { "type": "boolean", "description": "Replace the output file if it exists. Default false." },
+        "preview": { "type": "boolean", "description": "Return a preview image of the result. Default true." }
+      },
+      "required": ["input"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "dither_video",
+    "title": "Dither a video",
+    "description": "Dither every frame of a video file and save it with its sound. Needs FFmpeg installed. The recipe is the same as for dither_image. animation makes a setting move: source media follows the video's sound, pulse follows a beat; boil changes the noise every frame. This can take a while for long videos: use max_size to work on smaller frames.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": { "type": "string", "description": "Path of the video (.mp4, .mov, .m4v, .webm, .mkv or .avi)." },
+        "output": { "type": "string", "description": "Where to save: .mp4, .webm or .gif. Default: the input's name plus -dithered.mp4, in the same folder." },
+        "recipe": { "type": "object", "description": "The settings, as for dither_image." },
+        "animation": {
+          "type": "object",
+          "description": "Optional. Moves one setting over time.",
+          "properties": {
+            "source": { "type": "string", "enum": ["off", "media", "pulse"], "description": "media: the video's sound. pulse: a beat at bpm. Default off." },
+            "target": { "type": "string", "enum": ["scale", "strength", "brightness", "contrast", "gamma", "lowpoly", "seed", "invert"], "description": "The setting that moves. Default scale." },
+            "amount": { "type": "number", "minimum": 0, "maximum": 1, "description": "How far it moves. Default 0.6." },
+            "bpm": { "type": "number", "minimum": 20, "maximum": 300, "description": "Tempo for pulse. Default 120." },
+            "boil": { "type": "boolean", "description": "New noise every frame. Default false." }
+          },
+          "additionalProperties": false
+        },
+        "max_size": { "type": "integer", "minimum": 0, "maximum": 4096, "description": "Limit the long side of the frames, in pixels. 0 keeps the video's size. Default 0." },
+        "export_scale": { "type": "integer", "minimum": 1, "maximum": 16, "description": "Enlarge the frames this many times, keeping pixels sharp. Default 1." },
+        "overwrite": { "type": "boolean", "description": "Replace the output file if it exists. Default false." }
+      },
+      "required": ["input"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "detect_colors",
+    "title": "Detect color groups",
+    "description": "Find the main color groups of an image. Group i can then be restyled with a layer {\"select\": \"group\", \"groups\": count, \"group\": i, \"recipe\": {...}} in the recipe's layers.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "input": { "type": "string", "description": "Path of the image." },
+        "count": { "type": "integer", "minimum": 2, "maximum": 16, "description": "How many groups. Default 4." }
+      },
+      "required": ["input"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  },
+  {
+    "name": "check_recipe",
+    "title": "Check a recipe",
+    "description": "Return the recipe with every setting filled in, the way OpenDither will read it: unknown keys are dropped, values are clamped and a look is expanded. Use it to check a recipe before dithering.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "recipe": { "type": "object", "description": "The recipe to check." }
+      },
+      "required": ["recipe"],
+      "additionalProperties": false
+    },
+    "annotations": { "readOnlyHint": true, "openWorldHint": false }
+  }
+]

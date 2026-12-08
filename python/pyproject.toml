@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opendither"
-version = "0.3.0"
-description = "Open-source dithering for images and video: 79 algorithms, layers, low-poly, ASCII art, palettes. Library, CLI and desktop app."
+version = "0.3.5"
+description = "Open-source dithering for images and video: 79 algorithms, layers, low-poly, ASCII art, palettes. Library, CLI, desktop app and MCP server."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
@@ -24,6 +24,7 @@ dev = ["pytest", "PySide6>=6.5", "numba>=0.58"]
 
 [project.scripts]
 opendither = "opendither.cli:main"
+opendither-mcp = "opendither.mcp:main"
 
 [project.gui-scripts]
 opendither-gui = "opendither.gui:main"
@@ -32,4 +33,5 @@ opendither-gui = "opendither.gui:main"
 include = ["opendither*"]
 
 [tool.setuptools.package-data]
+"opendither" = ["mcp_tools.json"]
 "opendither.gui" = ["assets/*.svg"]

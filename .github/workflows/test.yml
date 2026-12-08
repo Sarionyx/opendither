@@ -47,3 +47,11 @@ jobs:
       # engine vectors, CLI, and the headless UI test (clicks, renders, accessibility)
       - run: cargo test --release
         working-directory: rust
+      # the Rust and Python MCP servers must answer every request the same way (spec/MCP.md)
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install ./python
+      - run: cargo build --release --bin opendither-mcp
+        working-directory: rust
+      - run: python spec/tools/check_mcp_parity.py rust/target/release/opendither-mcp

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.5 — OpenDither for Claude Code
+
+### New
+- **An MCP server**, so Claude Code (and other AI assistants that speak the
+  [Model Context Protocol](https://modelcontextprotocol.io)) can dither your images and videos when
+  you ask in plain words, and see a preview of every result. Five tools: `dither_image`,
+  `dither_video`, `detect_colors`, `list_styles` and `check_recipe`.
+- Two servers with the same behavior: `opendither-mcp-Windows.exe` and `opendither-mcp-macOS`
+  (Rust, nothing to install), and `opendither-mcp` in the Python package (any OS, e.g. through
+  `uvx`). `spec/MCP.md` describes them, and CI checks that both answer every request the same way.
+- The server never replaces an existing file unless asked, and refuses to write over its input.
+
+### Fixes
+- The Rust engine's normalized recipe now always includes `then` and `layers`, like the other engines.
+- FFmpeg no longer inherits the Python process's stdin and stdout.
+
 ## 0.3.0 — video, layers and sound
 
 Inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/).

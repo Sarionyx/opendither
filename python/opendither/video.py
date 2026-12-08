@@ -87,7 +87,8 @@ def _url(path):
 def probe(path):
     """Width, height, fps, duration (s) and whether there is sound."""
     out = subprocess.run([ffmpeg_path("ffprobe"), "-v", "error", "-print_format", "json", "-show_streams",
-                          "-show_format", _url(path)], capture_output=True, check=True, timeout=60).stdout
+                          "-show_format", _url(path)], stdin=subprocess.DEVNULL, capture_output=True, check=True,
+                         timeout=60).stdout
     info = json.loads(out)
     v = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
     if v is None:
@@ -117,7 +118,7 @@ def read_frames(path, w, h, fps):
     cmd = [ffmpeg_path(), "-v", "error", "-nostdin", "-i", _url(path), "-an", "-vf", f"scale={w}:{h}:flags=area",
            "-r", f"{fps:.6g}", "-f", "rawvideo", "-pix_fmt", "rgba", "-"]
     size = w * h * 4
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         while True:
             buf = proc.stdout.read(size)
@@ -134,7 +135,7 @@ def audio_levels(path, fps, rate=8000):
     """Smoothed loudness (0-1) for each frame of the video's sound; empty if it has none."""
     cmd = [ffmpeg_path(), "-v", "error", "-nostdin", "-i", _url(path), "-vn", "-ac", "1", "-ar", str(rate),
            "-f", "f32le", "-"]
-    raw = subprocess.run(cmd, capture_output=True, timeout=600).stdout
+    raw = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=600).stdout
     samples = np.frombuffer(raw[: len(raw) // 4 * 4], np.float32)
     per = rate / fps
     n = int(len(samples) / per)
@@ -171,7 +172,8 @@ class Encoder:
         if vf:
             cmd += ["-vf", ",".join(vf)]
         cmd += _encoder_args(dst, bool(audio_from)) + [_url(dst)]
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        # stdout stays closed: the MCP server speaks on this process's stdout
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def write(self, rgba):
         self.proc.stdin.write(np.ascontiguousarray(rgba[..., :4], np.uint8).tobytes())

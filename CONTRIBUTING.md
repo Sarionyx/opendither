@@ -38,6 +38,17 @@ Add it to `spec/palettes.json`, `js/src/opendither.js` (`PALETTES`) and
 `python/opendither/palettes.py`. The tests check that they match. The Rust engine reads the spec
 files directly at compile time, so it needs no copy.
 
+## Changing the MCP tools
+
+The tools are defined once in `spec/mcp-tools.json` and their behavior in `spec/MCP.md`. Copy the
+JSON to `python/opendither/mcp_tools.json` (the Rust server reads the spec file at compile time),
+update both servers, then check they still answer the same:
+
+```bash
+cd rust && cargo build --release --bin opendither-mcp && cd ..
+python spec/tools/check_mcp_parity.py rust/target/release/opendither-mcp
+```
+
 ## Porting to a new language
 
 1. Create a folder named after the language (`rust/`, `go/`, `csharp/`…).

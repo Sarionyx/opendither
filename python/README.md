@@ -39,6 +39,16 @@ opendither clip.mp4 --react pulse --bpm 128 --react-target contrast --boil
 opendither --list                                  # algorithms, looks, palettes
 ```
 
+## MCP server (Claude Code)
+
+```bash
+claude mcp add --scope user opendither -- opendither-mcp
+```
+
+`opendither-mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) on stdin and
+stdout, so Claude Code and other AI assistants can dither images and videos and see the result.
+It needs no extra dependency. The tools are described in [`spec/MCP.md`](../spec/MCP.md).
+
 ## Library
 
 ```python

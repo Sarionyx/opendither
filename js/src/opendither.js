@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.5';
 
   // ---------------------------------------------------------------- data
 

@@ -20,6 +20,12 @@ Images, recipe files, pasted palettes and `<open-dither>` attributes are treated
   OpenDither runs `ffmpeg` and `ffprobe` as separate processes with an argument list, never through
   a shell, and passes file names as `file:` URLs so a file name can't be read as an option or a
   network protocol. Keep FFmpeg up to date, since it parses the video files.
+- **MCP server**: runs on your computer with your permissions and only when your AI assistant
+  starts it. It reads the files it is asked to dither, writes only image, text or video files with
+  an allowed extension into folders that already exist, never writes over its input, and never
+  replaces an existing file unless the request says `overwrite: true`. It makes no network
+  requests. Your assistant can still ask it to read any image you can read, so keep your
+  assistant's usual permission prompts on.
 - **Camera and microphone**: used only while you have them turned on, processed locally, and never
   recorded unless you press *Record*. The web app asks the browser for permission each time.
 - **Website component**: reads only its own attributes. Cross-origin images without CORS headers
