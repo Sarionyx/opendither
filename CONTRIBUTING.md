@@ -11,43 +11,60 @@ cd js && npm test
 # Python
 cd python
 pip install -e ".[dev]"
-pytest
-OPENDITHER_NO_NUMBA=1 pytest     # also test the pure-Python engine
+pytest                            # engine, CLI, MCP, video, properties, and the app offscreen
+OPENDITHER_NO_NUMBA=1 pytest      # also test the pure-Python engine
+
+# Rust
+cd rust && cargo test --release --workspace
 ```
 
+The three engines must agree on everything, not only on the fixed vectors. From the repository root,
+with the Rust tools built (`cd rust && cargo build --release --bins --example run_cases`):
+
 ```bash
-# Rust (Windows first)
-cd rust && cargo test --release
+python spec/tools/differential.py --rust rust/target/release/examples/run_cases   # random images and recipes
+python spec/tools/check_cli_parity.py rust/target/release/opendither-cli         # same files from both CLIs
+python spec/tools/check_mcp_parity.py rust/target/release/opendither-mcp         # same MCP answers
 ```
+
+`differential.py` takes `--seed` and `--count`; when it reports a difference, it prints the recipe
+and image size, and the same seed replays it. CI runs all of these on Windows, macOS and Linux, and
+publishes line coverage for the three engines on each run's summary page.
+
+## Changing shared data
+
+Everything the engines share lives in `spec/`, and only there:
+
+| file | what |
+|------|------|
+| `spec/algorithms.json` | algorithm ids, names and groups, in menu order |
+| `spec/palettes.json` | built-in palettes |
+| `spec/looks.json` | ready-made looks |
+| `spec/ascii-font.json` | the 8×8 font of ASCII art (made by `spec/tools/make_font.py`) |
+| `spec/blue-noise-64.txt` | the blue-noise texture |
+| `spec/mcp-tools.json` | the MCP tools (their behavior is in `spec/MCP.md`) |
+
+Edit the spec file, then run `python spec/tools/sync_data.py`. It rewrites the generated copies in
+`js/src/opendither.js` (between the `@generated` lines) and `python/opendither/_spec_data.py`; never
+edit those by hand. The Rust engine reads `spec/` at compile time and needs nothing. CI fails when a
+copy is out of date.
 
 ## Changing the algorithms
 
 The spec in [`spec/ALGORITHMS.md`](spec/ALGORITHMS.md) is the source of truth. If you change how
 pixels come out (a new algorithm, a different formula):
 
-1. Update the spec.
+1. Update the spec (and `spec/algorithms.json` for a new algorithm, then run `sync_data.py`).
 2. Update the JavaScript reference in `js/src/opendither.js`.
 3. Regenerate the vectors: `cd js && npm run vectors`.
 4. Update every other implementation until its tests pass again.
 
 Pure refactors and UI changes must not change `spec/test-vectors.json`.
 
-## Adding a palette
-
-Add it to `spec/palettes.json`, `js/src/opendither.js` (`PALETTES`) and
-`python/opendither/palettes.py`. The tests check that they match. The Rust engine reads the spec
-files directly at compile time, so it needs no copy.
-
 ## Changing the MCP tools
 
-The tools are defined once in `spec/mcp-tools.json` and their behavior in `spec/MCP.md`. Copy the
-JSON to `python/opendither/mcp_tools.json` (the Rust server reads the spec file at compile time),
-update both servers, then check they still answer the same:
-
-```bash
-cd rust && cargo build --release --bin opendither-mcp && cd ..
-python spec/tools/check_mcp_parity.py rust/target/release/opendither-mcp
-```
+Edit `spec/mcp-tools.json` and `spec/MCP.md`, run `python spec/tools/sync_data.py`, update both
+servers, then check they still answer the same with `check_mcp_parity.py` (above).
 
 ## Porting to a new language
 

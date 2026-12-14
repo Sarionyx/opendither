@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import base64
 import math
+import numbers
 import re
 import time
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from ._bluenoise import BLUE_NOISE_64
+from ._spec_data import ALGORITHMS, ASCII_CHARS, ASCII_GLYPHS, ASCII_RAMP, BLUE_NOISE_64
 from ._diffuse import ENGINE, PATHS, diffuse, queue_diffuse
 from .palettes import PALETTES, find_look, find_palette
 
@@ -48,87 +49,6 @@ KERNELS = {
 _FS_OFFSETS = {"floyd-noise", "floyd-blue", "edge-floyd"}
 _FS_GLITCH = {"pixel-sort-h", "pixel-sort-v", "row-shift"}
 
-ALGORITHMS = [
-    {"id": "threshold", "name": "Threshold", "group": "None"},
-    {"id": "floyd-steinberg", "name": "Floyd–Steinberg", "group": "Error diffusion"},
-    {"id": "false-floyd-steinberg", "name": "False Floyd–Steinberg", "group": "Error diffusion"},
-    {"id": "jarvis-judice-ninke", "name": "Jarvis–Judice–Ninke", "group": "Error diffusion"},
-    {"id": "stucki", "name": "Stucki", "group": "Error diffusion"},
-    {"id": "burkes", "name": "Burkes", "group": "Error diffusion"},
-    {"id": "sierra", "name": "Sierra", "group": "Error diffusion"},
-    {"id": "sierra-two-row", "name": "Sierra Two-Row", "group": "Error diffusion"},
-    {"id": "sierra-lite", "name": "Sierra Lite", "group": "Error diffusion"},
-    {"id": "atkinson", "name": "Atkinson", "group": "Error diffusion"},
-    {"id": "stevenson-arce", "name": "Stevenson–Arce", "group": "Error diffusion"},
-    {"id": "fan", "name": "Fan", "group": "Error diffusion"},
-    {"id": "shiau-fan", "name": "Shiau–Fan", "group": "Error diffusion"},
-    {"id": "shiau-fan-2", "name": "Shiau–Fan 2", "group": "Error diffusion"},
-    {"id": "wide-fan", "name": "Wide Fan", "group": "Error diffusion"},
-    {"id": "cross-diffusion", "name": "Cross Diffusion", "group": "Error diffusion"},
-    {"id": "floyd-noise", "name": "Floyd–Steinberg + Noise", "group": "Error diffusion"},
-    {"id": "floyd-blue", "name": "Floyd–Steinberg + Blue Noise", "group": "Error diffusion"},
-    {"id": "edge-floyd", "name": "Edge-Enhanced Floyd–Steinberg", "group": "Error diffusion"},
-    {"id": "riemersma", "name": "Riemersma (Hilbert)", "group": "Error diffusion"},
-    {"id": "z-order", "name": "Z-Order Scan", "group": "Error diffusion"},
-    {"id": "spiral-scan", "name": "Spiral Scan", "group": "Error diffusion"},
-    {"id": "dot-diffusion", "name": "Dot Diffusion (Knuth)", "group": "Error diffusion"},
-    {"id": "simple-2d", "name": "Simple 2D", "group": "Error diffusion"},
-    {"id": "horizontal", "name": "Horizontal (1D)", "group": "Error diffusion"},
-    {"id": "vertical", "name": "Vertical (1D)", "group": "Error diffusion"},
-    {"id": "diagonal-1d", "name": "Diagonal (1D)", "group": "Error diffusion"},
-    {"id": "knoll-8", "name": "Knoll Pattern 8×8", "group": "Pattern"},
-    {"id": "knoll-4", "name": "Knoll Pattern 4×4", "group": "Pattern"},
-    {"id": "engrave", "name": "Engraving", "group": "Pattern"},
-    {"id": "isolines", "name": "Isolines", "group": "Pattern"},
-    {"id": "bayer-2", "name": "Bayer 2×2", "group": "Ordered"},
-    {"id": "bayer-4", "name": "Bayer 4×4", "group": "Ordered"},
-    {"id": "bayer-8", "name": "Bayer 8×8", "group": "Ordered"},
-    {"id": "bayer-16", "name": "Bayer 16×16", "group": "Ordered"},
-    {"id": "bayer-32", "name": "Bayer 32×32", "group": "Ordered"},
-    {"id": "ordered-3", "name": "Ordered 3×3", "group": "Ordered"},
-    {"id": "cluster-4", "name": "Clustered Dot 4×4", "group": "Ordered"},
-    {"id": "cluster-8", "name": "Clustered Dot 8×8", "group": "Ordered"},
-    {"id": "halftone-8", "name": "Halftone 8×8", "group": "Ordered"},
-    {"id": "lines-h", "name": "Lines Horizontal", "group": "Ordered"},
-    {"id": "lines-v", "name": "Lines Vertical", "group": "Ordered"},
-    {"id": "lines-h-8", "name": "Thick Lines Horizontal", "group": "Ordered"},
-    {"id": "lines-v-8", "name": "Thick Lines Vertical", "group": "Ordered"},
-    {"id": "diagonal", "name": "Diagonal Lines", "group": "Ordered"},
-    {"id": "anti-diagonal", "name": "Anti-Diagonal Lines", "group": "Ordered"},
-    {"id": "blue-noise", "name": "Blue Noise", "group": "Ordered"},
-    {"id": "halftone-16", "name": "Halftone 16×16", "group": "Ordered"},
-    {"id": "rgb-halftone", "name": "RGB Screens", "group": "Ordered"},
-    {"id": "diamond-8", "name": "Diamonds", "group": "Ordered"},
-    {"id": "square-8", "name": "Squares", "group": "Ordered"},
-    {"id": "cross-8", "name": "Crosses", "group": "Ordered"},
-    {"id": "grid-8", "name": "Grid", "group": "Ordered"},
-    {"id": "crosshatch-8", "name": "Crosshatch", "group": "Ordered"},
-    {"id": "zigzag-8", "name": "Zigzag", "group": "Ordered"},
-    {"id": "spiral-8", "name": "Spiral", "group": "Ordered"},
-    {"id": "bricks-8", "name": "Bricks", "group": "Ordered"},
-    {"id": "dots-offset-8", "name": "Offset Dots", "group": "Ordered"},
-    {"id": "donut-8", "name": "Donuts", "group": "Ordered"},
-    {"id": "star-8", "name": "Stars", "group": "Ordered"},
-    {"id": "triangle-8", "name": "Triangles", "group": "Ordered"},
-    {"id": "weave-8", "name": "Weave", "group": "Ordered"},
-    {"id": "waves-16", "name": "Waves", "group": "Ordered"},
-    {"id": "rings", "name": "Rings", "group": "Ordered"},
-    {"id": "sunburst", "name": "Sunburst", "group": "Ordered"},
-    {"id": "vortex", "name": "Vortex", "group": "Ordered"},
-    {"id": "random", "name": "Random Noise", "group": "Noise"},
-    {"id": "ign", "name": "Interleaved Gradient", "group": "Noise"},
-    {"id": "triangular", "name": "Triangular Noise", "group": "Noise"},
-    {"id": "rgb-noise", "name": "RGB Noise", "group": "Noise"},
-    {"id": "value-noise", "name": "Value Noise", "group": "Noise"},
-    {"id": "clouds", "name": "Clouds", "group": "Noise"},
-    {"id": "block-noise", "name": "Block Noise", "group": "Noise"},
-    {"id": "line-noise", "name": "Line Noise", "group": "Noise"},
-    {"id": "column-noise", "name": "Column Noise", "group": "Noise"},
-    {"id": "r2", "name": "R2 Sequence", "group": "Noise"},
-    {"id": "pixel-sort-h", "name": "Pixel Sort Rows", "group": "Glitch"},
-    {"id": "pixel-sort-v", "name": "Pixel Sort Columns", "group": "Glitch"},
-    {"id": "row-shift", "name": "Row Shift", "group": "Glitch"},
-]
 _ALGO_IDS = {a["id"] for a in ALGORITHMS}
 
 DEFAULTS = {
@@ -152,10 +72,6 @@ DEFAULTS = {
 }
 
 _MASK = 0xFFFFFFFF
-# 8x8 glyphs for printable ASCII 32-126 (copy of spec/ascii-font.json)
-ASCII_RAMP = " .:-=+*#%@"
-ASCII_CHARS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-ASCII_GLYPHS = [[0,0,0,0,0,0,0,0],[16,16,16,16,16,0,16,0],[40,40,0,0,0,0,0,0],[102,102,255,102,102,255,102,102],[16,60,80,56,20,120,16,0],[227,231,238,60,60,119,231,199],[48,72,80,32,84,72,52,0],[16,16,0,0,0,0,0,0],[8,16,32,32,32,16,8,0],[32,16,8,8,8,16,32,0],[0,153,90,60,255,60,90,153],[0,24,24,255,255,24,24,0],[0,0,0,0,0,48,16,32],[0,0,0,126,126,0,0,0],[0,0,0,0,0,24,24,0],[4,8,8,16,32,32,64,0],[56,68,76,84,100,68,56,0],[16,48,16,16,16,16,56,0],[56,68,4,24,32,64,124,0],[124,8,16,8,4,68,56,0],[8,24,40,72,124,8,8,0],[124,64,120,4,4,68,56,0],[24,32,64,120,68,68,56,0],[124,4,8,16,32,32,32,0],[56,68,68,56,68,68,56,0],[56,68,68,60,4,8,48,0],[0,24,24,0,0,24,24,0],[0,48,48,0,48,16,32,0],[8,16,32,64,32,16,8,0],[0,0,255,0,0,255,0,0],[32,16,8,4,8,16,32,0],[56,68,4,8,16,0,16,0],[60,126,219,223,223,222,112,62],[56,68,68,124,68,68,68,0],[120,68,68,120,68,68,120,0],[56,68,64,64,64,68,56,0],[112,72,68,68,68,72,112,0],[124,64,64,120,64,64,124,0],[124,64,64,120,64,64,64,0],[56,68,64,92,68,68,60,0],[68,68,68,124,68,68,68,0],[56,16,16,16,16,16,56,0],[28,8,8,8,8,72,48,0],[68,72,80,96,80,72,68,0],[64,64,64,64,64,64,124,0],[68,108,84,84,68,68,68,0],[68,68,100,84,76,68,68,0],[56,68,68,68,68,68,56,0],[120,68,68,120,64,64,64,0],[56,68,68,68,84,72,52,0],[120,68,68,120,80,72,68,0],[60,64,64,56,4,4,120,0],[124,16,16,16,16,16,16,0],[68,68,68,68,68,68,56,0],[68,68,68,68,68,40,16,0],[68,68,68,84,84,84,40,0],[68,68,40,16,40,68,68,0],[68,68,40,16,16,16,16,0],[124,4,8,16,32,64,124,0],[56,32,32,32,32,32,56,0],[64,32,32,16,8,8,4,0],[56,8,8,8,8,8,56,0],[16,40,68,0,0,0,0,0],[0,0,0,0,0,0,0,124],[32,16,0,0,0,0,0,0],[0,0,56,4,60,68,60,0],[64,64,88,100,68,68,120,0],[0,0,56,64,64,68,56,0],[4,4,52,76,68,68,60,0],[0,0,56,68,124,64,56,0],[24,36,32,112,32,32,32,0],[0,0,60,68,68,60,4,56],[64,64,88,100,68,68,68,0],[16,0,48,16,16,16,56,0],[8,0,24,8,8,8,72,48],[64,64,72,80,96,80,72,0],[48,16,16,16,16,16,56,0],[0,0,104,84,84,68,68,0],[0,0,88,100,68,68,68,0],[0,0,56,68,68,68,56,0],[0,0,120,68,68,120,64,64],[0,0,60,68,68,60,4,4],[0,0,88,100,64,64,64,0],[0,0,56,64,56,4,120,0],[32,32,112,32,32,36,24,0],[0,0,68,68,68,76,52,0],[0,0,68,68,68,40,16,0],[0,0,68,68,84,84,40,0],[0,0,68,40,16,40,68,0],[0,0,68,68,68,60,4,56],[0,0,124,8,16,32,124,0],[8,16,16,32,16,16,8,0],[16,16,16,16,16,16,16,0],[32,16,16,8,16,16,32,0],[0,0,32,84,8,0,0,0]]
 MAX_LAYERS = 8
 MAX_PASSES = 8
 MAX_PALETTE = 256
@@ -167,22 +83,32 @@ def _clamp(v, lo, hi):
     return lo if v < lo else hi if v > hi else v
 
 
+# reading values of the wrong type (spec §1)
+_SPACES = " \t\r\n"
+_DECIMAL = re.compile(r"[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][+-]?[0-9]+)?")
+
+
 def _num(v, default):
-    if v is None:
-        return default
-    try:
+    if isinstance(v, str):
+        v = v.strip(_SPACES)
+        v = float(v) if _DECIMAL.fullmatch(v) else math.inf
+    elif isinstance(v, (bool, np.bool_)):
+        v = 1.0 if v else 0.0
+    elif isinstance(v, numbers.Real):
         v = float(v)
-    except (TypeError, ValueError):
+    else:
         return default
     return v if math.isfinite(v) else default
 
 
 def _bool(v, default):
-    if v is None:
-        return default
+    if isinstance(v, (bool, np.bool_)):
+        return bool(v)
+    if isinstance(v, numbers.Real):
+        return v != 0
     if isinstance(v, str):
-        return v.strip().lower() not in ("false", "0", "off", "", "no")
-    return bool(v)
+        return v.strip(_SPACES).lower() not in ("false", "0", "off", "", "no")
+    return default
 
 
 def parse_color(c):
@@ -224,7 +150,7 @@ def normalize_settings(s=None, _nested=False, **kw):
         s = {**look["recipe"], **s}  # the look is the base, explicit keys win
     o = {}
     algo = s.get("algorithm") or DEFAULTS["algorithm"]
-    o["algorithm"] = algo if algo in _ALGO_IDS else DEFAULTS["algorithm"]
+    o["algorithm"] = algo if isinstance(algo, str) and algo in _ALGO_IDS else DEFAULTS["algorithm"]
     o["strength"] = _clamp(_num(s.get("strength"), 1.0), 0.0, 2.0)
     o["serpentine"] = _bool(s.get("serpentine"), True)
     o["seed"] = math.trunc(_num(s.get("seed"), 1))

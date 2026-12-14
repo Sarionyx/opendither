@@ -20,7 +20,7 @@ classifiers = [
 [project.optional-dependencies]
 fast = ["numba>=0.58"]
 gui = ["PySide6>=6.5", "numba>=0.58"]
-dev = ["pytest", "PySide6>=6.5", "numba>=0.58"]
+dev = ["pytest", "hypothesis", "pytest-cov", "PySide6>=6.5", "numba>=0.58"]
 
 [project.scripts]
 opendither = "opendither.cli:main"
@@ -33,5 +33,4 @@ opendither-gui = "opendither.gui:main"
 include = ["opendither*"]
 
 [tool.setuptools.package-data]
-"opendither" = ["mcp_tools.json"]
 "opendither.gui" = ["assets/*.svg"]

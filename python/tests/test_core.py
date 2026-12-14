@@ -77,10 +77,14 @@ def test_matrices_are_permutations():
         assert sorted(np.round(m.ravel() * n * n - 0.5).astype(int)) == list(range(n * n)), algo
 
 
-def test_embedded_blue_noise_matches_spec():
-    from opendither._bluenoise import BLUE_NOISE_64
+def test_generated_copies_of_spec_are_up_to_date():
+    """js/src/opendither.js and python/opendither/_spec_data.py are generated from spec/."""
+    import importlib.util
 
-    assert BLUE_NOISE_64 == (SPEC / "blue-noise-64.txt").read_text().strip()
+    tool = importlib.util.spec_from_file_location("sync_data", SPEC / "tools" / "sync_data.py")
+    sync = importlib.util.module_from_spec(tool)
+    tool.loader.exec_module(sync)
+    assert sync.main(["--check"]) == 0
 
 
 @pytest.mark.parametrize("algo", ["riemersma", "dot-diffusion", "z-order", "spiral-scan"])
@@ -212,12 +216,9 @@ def test_cli_writes_ascii_text(tmp_path):
 # ---------------------------------------------------------------- v0.3 features
 
 
-def test_algorithm_list_matches_the_js_reference():
-    import re
-
-    js = (SPEC.parent / "js" / "src" / "opendither.js").read_text(encoding="utf-8")
-    ids = re.findall(r"\{ id: '([^']+)', name: '[^']+', group: '[^']+' \}", js)
-    assert ids == [a["id"] for a in od.ALGORITHMS] and len(ids) == 79
+def test_algorithm_list_matches_spec():
+    assert od.ALGORITHMS == json.loads((SPEC / "algorithms.json").read_text(encoding="utf-8"))
+    assert len(od.ALGORITHMS) == 79
 
 
 def test_chars_lowpoly_and_layers_are_normalized_and_bounded():

@@ -1,4 +1,5 @@
-//! OpenDither engine: a port of `spec/ALGORITHMS.md`.
+//! OpenDither core engine: a port of `spec/ALGORITHMS.md`, with no I/O and one dependency
+//! (serde_json). The apps, CLI and MCP server are in the `opendither` crate.
 //!
 //! Every expression follows the spec's evaluation order so results match the JavaScript and
 //! Python engines bit for bit. The spec's data files are compiled in, so they cannot drift.
@@ -6,10 +7,10 @@ use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 use std::time::Instant;
 
-const PALETTES_JSON: &str = include_str!("../../spec/palettes.json");
-const LOOKS_JSON: &str = include_str!("../../spec/looks.json");
-const FONT_JSON: &str = include_str!("../../spec/ascii-font.json");
-const BLUE_NOISE_B64: &str = include_str!("../../spec/blue-noise-64.txt");
+const PALETTES_JSON: &str = include_str!("../../../spec/palettes.json");
+const LOOKS_JSON: &str = include_str!("../../../spec/looks.json");
+const FONT_JSON: &str = include_str!("../../../spec/ascii-font.json");
+const BLUE_NOISE_B64: &str = include_str!("../../../spec/blue-noise-64.txt");
 
 pub const MAX_PALETTE: usize = 256;
 pub const MAX_PASSES: usize = 8;
@@ -22,92 +23,8 @@ pub struct Algorithm {
     pub group: &'static str,
 }
 
-macro_rules! algos {
-    ($($id:literal $name:literal $group:literal),* $(,)?) => { &[$(Algorithm { id: $id, name: $name, group: $group }),*] };
-}
-
-/// Same ids, names, groups and order as the JS and Python engines.
-pub const ALGORITHMS: &[Algorithm] = algos![
-    "threshold" "Threshold" "None",
-    "floyd-steinberg" "Floyd–Steinberg" "Error diffusion",
-    "false-floyd-steinberg" "False Floyd–Steinberg" "Error diffusion",
-    "jarvis-judice-ninke" "Jarvis–Judice–Ninke" "Error diffusion",
-    "stucki" "Stucki" "Error diffusion",
-    "burkes" "Burkes" "Error diffusion",
-    "sierra" "Sierra" "Error diffusion",
-    "sierra-two-row" "Sierra Two-Row" "Error diffusion",
-    "sierra-lite" "Sierra Lite" "Error diffusion",
-    "atkinson" "Atkinson" "Error diffusion",
-    "stevenson-arce" "Stevenson–Arce" "Error diffusion",
-    "fan" "Fan" "Error diffusion",
-    "shiau-fan" "Shiau–Fan" "Error diffusion",
-    "shiau-fan-2" "Shiau–Fan 2" "Error diffusion",
-    "wide-fan" "Wide Fan" "Error diffusion",
-    "cross-diffusion" "Cross Diffusion" "Error diffusion",
-    "floyd-noise" "Floyd–Steinberg + Noise" "Error diffusion",
-    "floyd-blue" "Floyd–Steinberg + Blue Noise" "Error diffusion",
-    "edge-floyd" "Edge-Enhanced Floyd–Steinberg" "Error diffusion",
-    "riemersma" "Riemersma (Hilbert)" "Error diffusion",
-    "z-order" "Z-Order Scan" "Error diffusion",
-    "spiral-scan" "Spiral Scan" "Error diffusion",
-    "dot-diffusion" "Dot Diffusion (Knuth)" "Error diffusion",
-    "simple-2d" "Simple 2D" "Error diffusion",
-    "horizontal" "Horizontal (1D)" "Error diffusion",
-    "vertical" "Vertical (1D)" "Error diffusion",
-    "diagonal-1d" "Diagonal (1D)" "Error diffusion",
-    "knoll-8" "Knoll Pattern 8×8" "Pattern",
-    "knoll-4" "Knoll Pattern 4×4" "Pattern",
-    "engrave" "Engraving" "Pattern",
-    "isolines" "Isolines" "Pattern",
-    "bayer-2" "Bayer 2×2" "Ordered",
-    "bayer-4" "Bayer 4×4" "Ordered",
-    "bayer-8" "Bayer 8×8" "Ordered",
-    "bayer-16" "Bayer 16×16" "Ordered",
-    "bayer-32" "Bayer 32×32" "Ordered",
-    "ordered-3" "Ordered 3×3" "Ordered",
-    "cluster-4" "Clustered Dot 4×4" "Ordered",
-    "cluster-8" "Clustered Dot 8×8" "Ordered",
-    "halftone-8" "Halftone 8×8" "Ordered",
-    "lines-h" "Lines Horizontal" "Ordered",
-    "lines-v" "Lines Vertical" "Ordered",
-    "lines-h-8" "Thick Lines Horizontal" "Ordered",
-    "lines-v-8" "Thick Lines Vertical" "Ordered",
-    "diagonal" "Diagonal Lines" "Ordered",
-    "anti-diagonal" "Anti-Diagonal Lines" "Ordered",
-    "blue-noise" "Blue Noise" "Ordered",
-    "halftone-16" "Halftone 16×16" "Ordered",
-    "rgb-halftone" "RGB Screens" "Ordered",
-    "diamond-8" "Diamonds" "Ordered",
-    "square-8" "Squares" "Ordered",
-    "cross-8" "Crosses" "Ordered",
-    "grid-8" "Grid" "Ordered",
-    "crosshatch-8" "Crosshatch" "Ordered",
-    "zigzag-8" "Zigzag" "Ordered",
-    "spiral-8" "Spiral" "Ordered",
-    "bricks-8" "Bricks" "Ordered",
-    "dots-offset-8" "Offset Dots" "Ordered",
-    "donut-8" "Donuts" "Ordered",
-    "star-8" "Stars" "Ordered",
-    "triangle-8" "Triangles" "Ordered",
-    "weave-8" "Weave" "Ordered",
-    "waves-16" "Waves" "Ordered",
-    "rings" "Rings" "Ordered",
-    "sunburst" "Sunburst" "Ordered",
-    "vortex" "Vortex" "Ordered",
-    "random" "Random Noise" "Noise",
-    "ign" "Interleaved Gradient" "Noise",
-    "triangular" "Triangular Noise" "Noise",
-    "rgb-noise" "RGB Noise" "Noise",
-    "value-noise" "Value Noise" "Noise",
-    "clouds" "Clouds" "Noise",
-    "block-noise" "Block Noise" "Noise",
-    "line-noise" "Line Noise" "Noise",
-    "column-noise" "Column Noise" "Noise",
-    "r2" "R2 Sequence" "Noise",
-    "pixel-sort-h" "Pixel Sort Rows" "Glitch",
-    "pixel-sort-v" "Pixel Sort Columns" "Glitch",
-    "row-shift" "Row Shift" "Glitch",
-];
+/// Every algorithm, in the order of spec/algorithms.json (generated at build time by build.rs).
+pub const ALGORITHMS: &[Algorithm] = include!(concat!(env!("OUT_DIR"), "/algorithms.rs"));
 
 /// Error-diffusion kernels: (divisor, [(dx, dy, weight)]).
 pub fn kernel(id: &str) -> Option<(f64, &'static [(i64, i64, i64)])> {
@@ -306,11 +223,48 @@ fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
+// Reading values of the wrong type (spec §1).
+fn trim_spaces(s: &str) -> &str {
+    s.trim_matches(|c| matches!(c, ' ' | '\t' | '\r' | '\n'))
+}
+
+/// `[+-]D[.D][(e|E)[+-]D]` or `[+-].D[(e|E)[+-]D]`, D being one or more ASCII digits.
+fn is_decimal(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = usize::from(matches!(b.first(), Some(b'+' | b'-')));
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while *i < b.len() && b[*i].is_ascii_digit() {
+            *i += 1;
+        }
+        *i > start
+    };
+    let int = digits(&mut i);
+    if i < b.len() && b[i] == b'.' {
+        i += 1;
+        if !digits(&mut i) {
+            return false;
+        }
+    } else if !int {
+        return false;
+    }
+    if i < b.len() && (b[i] == b'e' || b[i] == b'E') {
+        i += 1;
+        if i < b.len() && (b[i] == b'+' || b[i] == b'-') {
+            i += 1;
+        }
+        if !digits(&mut i) {
+            return false;
+        }
+    }
+    i == b.len()
+}
+
 fn num(v: Option<&Value>, d: f64) -> f64 {
     let n = match v {
         Some(Value::Number(n)) => n.as_f64().unwrap_or(d),
         Some(Value::Bool(b)) => if *b { 1.0 } else { 0.0 },
-        Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(d),
+        Some(Value::String(s)) if is_decimal(trim_spaces(s)) => trim_spaces(s).parse::<f64>().unwrap_or(d),
         _ => d,
     };
     if n.is_finite() { n } else { d }
@@ -318,11 +272,10 @@ fn num(v: Option<&Value>, d: f64) -> f64 {
 
 fn boolean(v: Option<&Value>, d: bool) -> bool {
     match v {
-        None | Some(Value::Null) => d,
         Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => !matches!(s.trim().to_ascii_lowercase().as_str(), "false" | "0" | "off" | "" | "no"),
-        Some(Value::Number(n)) => n.as_f64().map_or(false, |x| x != 0.0),
-        Some(_) => true,
+        Some(Value::String(s)) => !matches!(trim_spaces(s).to_ascii_lowercase().as_str(), "false" | "0" | "off" | "" | "no"),
+        Some(Value::Number(n)) => n.as_f64().map_or(true, |x| x != 0.0),
+        _ => d,
     }
 }
 

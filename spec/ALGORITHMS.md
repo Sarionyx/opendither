@@ -37,6 +37,20 @@ A recipe is a JSON object. Missing keys take the default.
 `look` (optional): the id of an entry in `spec/looks.json`. Its `recipe` is applied first and every
 other key in the recipe overrides it.
 
+Recipes come from files, links, the command line and the MCP server, so every engine reads a value
+of the wrong type the same way. "Spaces" below means leading and trailing spaces, tabs, CR and LF.
+
+- **Numbers** (`strength`, `seed`, `scale`, …, and a layer's `min`, `max`, `groups`, `group`): a
+  JSON number; `true` / `false` as 1 / 0; or a string that, without its spaces, is a decimal number
+  `[+-]D[.D][(e|E)[+-]D]` or `[+-].D[(e|E)[+-]D]` (D: one or more of `0`–`9`). Anything else — null,
+  a list, an object, any other string — or a value that is not finite means the default.
+- **Booleans** (`serpentine`, `invert`, `ascii`): `true` / `false`; a number (0 is false); or a
+  string, false when, without its spaces and in ASCII lower case, it is `false`, `0`, `off`, `no` or
+  empty, and true otherwise. Null, a list or an object means the default.
+- **Strings** (`algorithm`, `colorMode`, `chars`, `look`, a layer's `select`): any other type, or an
+  unknown value, means the default.
+- **Lists** (`then`, `layers`): any other type means `[]`; entries that are not objects are dropped.
+
 Numbers outside their range are clamped. `scale`, `seed`, `adaptive` and `lowpoly` are truncated to
 integers (`adaptive` and `lowpoly` of 1 count as 0). `chars` keeps only characters with codes 32 – 126,
 then its first 64; fewer than 2 left means the default.

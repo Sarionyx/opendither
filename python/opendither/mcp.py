@@ -1,7 +1,7 @@
 """OpenDither as an MCP server (spec/MCP.md), for Claude Code and other AI assistants.
 
 Run ``opendither-mcp``: it speaks JSON-RPC on stdin and stdout, one message per line.
-The tools are defined in ``mcp_tools.json``, a copy of spec/mcp-tools.json (checked by the tests).
+The tools come from spec/mcp-tools.json.
 """
 from __future__ import annotations
 
@@ -11,16 +11,16 @@ import json
 import math
 import os
 import sys
-from importlib import resources
 from pathlib import Path
 
 import numpy as np
 
 from . import __version__
+from ._spec_data import MCP_TOOLS
 from .core import ALGORITHMS, detect_groups, dither, normalize_settings
 from .palettes import LOOKS, PALETTES
 
-TOOLS = json.loads(resources.files(__package__).joinpath("mcp_tools.json").read_text(encoding="utf-8"))
+TOOLS = MCP_TOOLS
 VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 INSTRUCTIONS = ("OpenDither dithers images and videos on this computer. Call list_styles to see the algorithms, "
                 "looks and palettes, then dither_image with a recipe. dither_image returns a preview of the result.")
