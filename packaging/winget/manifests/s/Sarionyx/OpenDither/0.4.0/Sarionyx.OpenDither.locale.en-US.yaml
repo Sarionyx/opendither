@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+
+PackageIdentifier: Sarionyx.OpenDither
+PackageVersion: 0.4.0
+PackageLocale: en-US
+Publisher: Sarionyx
+PublisherUrl: https://github.com/Sarionyx
+PublisherSupportUrl: https://github.com/Sarionyx/opendither/issues
+PackageName: OpenDither
+PackageUrl: https://github.com/Sarionyx/opendither
+License: MIT
+LicenseUrl: https://github.com/Sarionyx/opendither/blob/main/LICENSE
+ShortDescription: Free and open-source dithering for images, videos and your camera.
+Description: >-
+  OpenDither turns images, videos and your camera into dithered art: 79 algorithms, palettes,
+  layers, ASCII art and low-poly. It installs the desktop app (OpenDither), the command-line tool
+  (opendither-cli) and an MCP server for AI assistants (opendither-mcp). Video needs FFmpeg.
+Moniker: opendither
+Tags:
+- dither
+- dithering
+- pixel-art
+- image
+- halftone
+- ascii-art
+ReleaseNotesUrl: https://github.com/Sarionyx/opendither/releases/tag/v0.4.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

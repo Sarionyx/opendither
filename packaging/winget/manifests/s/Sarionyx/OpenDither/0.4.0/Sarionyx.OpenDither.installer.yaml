@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: Sarionyx.OpenDither
+PackageVersion: 0.4.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: OpenDither.exe
+  PortableCommandAlias: OpenDither
+- RelativeFilePath: opendither-cli.exe
+  PortableCommandAlias: opendither-cli
+- RelativeFilePath: opendither-mcp.exe
+  PortableCommandAlias: opendither-mcp
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Sarionyx/opendither/releases/download/v0.4.0/OpenDither-Windows.zip
+  InstallerSha256: 6108B10EC84B6F395999384910FEA2F1D0C4A5EC875CF1AA38C7D3AD32F77460
+ManifestType: installer
+ManifestVersion: 1.10.0
