@@ -20,8 +20,9 @@ preview uses a smaller proxy for big images; exports are always full resolution.
 
 Open a video or turn on the camera to dither it live, and press *Record* to save what you see.
 *Layers* detects the image's color groups or tones so you can style each one. *Animate* moves a
-setting with the microphone, the video's sound or a BPM pulse. Videos need
-[FFmpeg](https://ffmpeg.org) on PATH.
+setting with the microphone, the video's sound or a BPM pulse. Recording, video export and the
+video-sound driver need [FFmpeg](https://ffmpeg.org); the app says how to install it when you first
+need it. Help ▸ Check for Updates opens the releases page (the app itself never goes online).
 
 ## CLI
 

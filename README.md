@@ -21,23 +21,61 @@ engine spec, so a look you design in one works identically in the others.
 
 | | |
 |---|---|
-| **Windows** (native Rust app) | [OpenDither-Windows.exe](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Windows.exe) |
-| **macOS** (native Rust app, Apple silicon and Intel) | [OpenDither-macOS.zip](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-macOS.zip) |
+| **Windows** | [OpenDither-Windows.exe](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Windows.exe) |
+| **macOS** (Apple silicon and Intel) | [OpenDither-macOS.zip](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-macOS.zip) |
 | **Linux** (x64) | [OpenDither-Linux.tar.gz](https://github.com/Sarionyx/opendither/releases/latest/download/OpenDither-Linux.tar.gz) |
-| Command line | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-macOS) |
-| **MCP server** for Claude Code | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-macOS), or any OS with Python ([setup](#claude-code-and-other-ai-assistants-mcp)) |
-| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.3.5-py3-none-any.whl[gui]"` |
+| Command line | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-macOS), [Linux](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-cli-Linux) |
+| **MCP server** for Claude Code | [Windows](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-Windows.exe), [macOS](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-macOS), [Linux](https://github.com/Sarionyx/opendither/releases/latest/download/opendither-mcp-Linux), or any OS with Python ([setup](#claude-code-and-other-ai-assistants-mcp)) |
+| **Python** | the `.whl` on the [releases page](https://github.com/Sarionyx/opendither/releases/latest): `pip install "./opendither-0.4.0-py3-none-any.whl[gui]"` |
 
-The Windows and macOS apps are written in Rust and are portable: no installer, just run them (drop
-an image or a video on the window to open it). The Linux app is the Python version, packaged. The
-Python builds for Windows and macOS are also on the releases page.
+Or install the app, the command-line tool and the MCP server in one command. The scripts check every
+file against the release's checksums, and add a Start menu or app menu entry:
 
-**Videos** need [FFmpeg](https://ffmpeg.org) in the desktop apps and CLIs (`winget install ffmpeg`,
-`brew install ffmpeg` or `sudo apt install ffmpeg`). The web app doesn't need it.
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/Sarionyx/opendither/main/packaging/install.ps1 | iex
+```
 
-The apps are not code-signed yet, so the first launch shows a warning. On Windows click
+```bash
+# macOS and Linux
+curl -fsSL https://raw.githubusercontent.com/Sarionyx/opendither/main/packaging/install.sh | sh
+```
+
+On Windows, `winget install Sarionyx.OpenDither` will work too once Microsoft approves the package.
+
+The apps are native Rust apps and portable: no installer needed, just run them (drop an image or a
+video on the window to open it). Python builds of the desktop app for the three systems are on the
+releases page too.
+
+**Videos** need [FFmpeg](https://ffmpeg.org) in the desktop apps and CLIs, and nothing else does.
+When a video action needs it, the apps say how to install it on your system (`winget install
+--id Gyan.FFmpeg --exact`, `brew install ffmpeg` or `sudo apt install ffmpeg`), and the install
+scripts add it with `-WithFFmpeg` / `--with-ffmpeg`. The web app doesn't need it.
+
+The apps are not code-signed, so the first launch shows a warning. On Windows click
 *More info ▸ Run anyway*. On macOS, open the app once, then go to *System Settings ▸ Privacy &
-Security* and click *Open Anyway*.
+Security* and click *Open Anyway*. To check that a download really comes from this repository, every
+release has SHA-256 checksums and build attestations: see [Verifying a download](SECURITY.md#verifying-a-download).
+
+## Found a bug?
+
+Open a [bug report](https://github.com/Sarionyx/opendither/issues/new/choose).
+Please include your OpenDither version, operating system, and steps to reproduce the problem.
+OpenDither is still in development, and reports are very welcome.
+
+### Help test OpenDither
+
+Got ten minutes? Try these on your system, and [tell us what happened](https://github.com/Sarionyx/opendither/issues/new/choose),
+even if everything worked:
+
+1. **Import an image**: open a photo of your own (File ▸ Open, or drop it on the window).
+2. **Try a recipe**: click a few looks, then save a recipe (File ▸ Save Recipe) and load it in
+   another app, such as the [web app](https://sarionyx.github.io/opendither/).
+3. **Export**: save the result as PNG, then as ASCII text (`.txt`).
+4. **Open a video**: open a short clip, play it, and export it as MP4. Without FFmpeg, check that the
+   app tells you clearly how to install it.
+
+The *Help test OpenDither* form in the issue list asks for each of these, with your system.
 
 ![The Rust app on Windows: the Color Split look, with four detected color groups styled as layers](docs/screenshot-rust.png)
 
@@ -88,7 +126,7 @@ Security* and click *Open Anyway*.
 
 | | What | Where |
 |---|---|---|
-| 🖥️ | **Windows and macOS app** in Rust, plus a Rust CLI | [Download](#download), or [`rust/`](rust) |
+| 🖥️ | **Desktop app** in Rust (Windows, macOS, Linux), plus a Rust CLI | [Download](#download), or [`rust/`](rust) |
 | 🖥️ | **Desktop app** in Python (Windows, macOS, Linux) | [Download](#download), or [`python/`](python) |
 | 🌐 | **Web app** — runs in the browser, nothing is uploaded | [Open it](https://sarionyx.github.io/opendither/), or [`web/`](web) |
 | 🧩 | **Website add-on** — `<open-dither>` element and `OpenDither.auto()` | [`js/`](js) |
@@ -128,7 +166,7 @@ chmod +x ~/bin/opendither-mcp-macOS && xattr -d com.apple.quarantine ~/bin/opend
 claude mcp add --scope user opendither -- ~/bin/opendither-mcp-macOS
 
 # Any OS with uv: the Python server, installed on the fly
-claude mcp add --scope user opendither -- uvx --from "opendither[fast] @ https://github.com/Sarionyx/opendither/releases/download/v0.3.5/opendither-0.3.5-py3-none-any.whl" opendither-mcp
+claude mcp add --scope user opendither -- uvx --from "opendither[fast] @ https://github.com/Sarionyx/opendither/releases/download/v0.4.0/opendither-0.4.0-py3-none-any.whl" opendither-mcp
 ```
 
 `--scope user` makes it available in all your projects. If you `pip install` the Python package
@@ -230,8 +268,11 @@ Save one from any app (*File ▸ Save Recipe*), then load it in another app, pas
 
 [`spec/ALGORITHMS.md`](spec/ALGORITHMS.md) defines every step of the pipeline precisely, and
 [`spec/test-vectors.json`](spec/test-vectors.json) holds hashes of reference outputs, including the
-ASCII text. The JavaScript, Python and Rust engines reproduce every vector bit for bit, and CI checks
-it on every push.
+ASCII text. The JavaScript, Python and Rust engines reproduce every vector bit for bit. On every push,
+CI also runs thousands of random images and recipes through the three engines and compares the
+results, checks that the Python and Rust CLIs and MCP servers produce the same files and answers, and
+publishes line coverage of each engine. Shared data (algorithms, palettes, looks, the ASCII font) lives
+only in `spec/`. [ARCHITECTURE.md](ARCHITECTURE.md) shows how the pieces fit.
 
 Want OpenDither in Go, C#, Swift, a Photoshop/GIMP plugin, or a Blender add-on? Port the spec,
 make the vectors pass, and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -239,13 +280,23 @@ make the vectors pass, and open a pull request. See [CONTRIBUTING.md](CONTRIBUTI
 ## Roadmap
 
 v0.3.0 brought video, the camera, layers, sound-reactive animation, low-poly and 36 new algorithms,
-inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/), and v0.3.5 an MCP server for Claude Code.
-Ideas for what comes next:
+inspired by [pixelcrash.xyz](https://www.pixelcrash.xyz/), v0.3.5 an MCP server for Claude Code, and
+v0.4.0 the groundwork: a strict spec, cross-engine tests, Linux builds, verifiable releases and easier
+setup. What comes next, in order of priority, is in [ROADMAP.md](ROADMAP.md).
 
-- More animation: keyframes, and several targets at once
-- Layers that follow motion in videos
-- A smoother low-poly (edge-aware triangles), so it can leave *experimental*
-- Code-signed apps, and a Linux build of the Rust app
+## Supported platforms
+
+| | Minimum | Tested in CI on every push |
+|---|---|---|
+| Rust apps and CLIs, Windows | Windows 10, 64-bit | latest Windows runner |
+| Rust apps and CLIs, macOS | macOS 11 Big Sur (Apple silicon or Intel) | latest macOS runner |
+| Rust apps and CLIs, Linux | x86-64 with glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer) and OpenGL | built on Ubuntu 22.04, tested on the latest Ubuntu |
+| Python library, CLI and app | Python 3.10 | 3.10 and 3.13 on the three systems |
+| JavaScript library | Node 16, or any browser from the last few years | Node 22 |
+| Web app | current Chrome, Edge, Firefox or Safari | |
+| Video (optional) | a recent FFmpeg; developed with FFmpeg 9 | |
+
+Building the Rust apps from source needs the current stable Rust.
 
 ## Security
 
@@ -255,13 +306,21 @@ cannot send data anywhere. See [SECURITY.md](SECURITY.md) for details and how to
 ## Repository layout
 
 ```
-spec/       algorithm spec, palettes, looks, ASCII font, blue-noise table, test vectors, MCP tools
+spec/       the source of truth: algorithm spec and list, palettes, looks, ASCII font, blue noise,
+            test vectors, MCP tools, and the cross-engine test tools
 js/         JavaScript library + <open-dither> web component (zero dependencies), tests
 web/        browser app (static files, no build step)
 python/     Python library, CLI, MCP server and PySide6 desktop app, tests
-rust/       Rust engine, CLI, MCP server and desktop app (egui), tests
+rust/       Rust engine (core/), CLI, MCP server and desktop app (egui), tests
+packaging/  install scripts, Linux menu entry, winget manifests
 docs/       README images (regenerate with python docs/make_images.py)
 ```
+
+## Contributing
+
+Bug reports, ports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) to get
+started, [ARCHITECTURE.md](ARCHITECTURE.md) for a tour of the code, [GOVERNANCE.md](GOVERNANCE.md) for
+how decisions are made, and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

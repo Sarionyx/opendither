@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Sarionyx/opendither/security/advisories/new
+    about: Please report security issues privately, not as a public issue.
+  - name: Try the web app
+    url: https://sarionyx.github.io/opendither/
+    about: No install needed. Check whether your problem also happens there.

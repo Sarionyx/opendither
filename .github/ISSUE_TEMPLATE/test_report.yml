@@ -1,0 +1,46 @@
+name: Help test OpenDither
+description: Try a few things on your system and tell us how it went, even if everything worked.
+labels: [test report]
+title: "Test report: <your system>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! Try what you can below; skipping a task is fine.
+        Downloads: https://github.com/Sarionyx/opendither/releases/latest · Web app: https://sarionyx.github.io/opendither/
+  - type: input
+    id: version
+    attributes:
+      label: OpenDither version
+      description: Help ▸ About in the app.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and app
+      placeholder: "Windows 11, Rust app, installed with the install script"
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      description: Tick each task that worked as you expected.
+      options:
+        - label: "Import an image: opened a photo of my own (File ▸ Open, or dropped on the window)"
+        - label: "Try a recipe: clicked a few looks, saved a recipe and loaded it in another app"
+        - label: "Export: saved the result as PNG and as ASCII text (.txt)"
+        - label: "Open a video: opened a clip, played it, and exported it as MP4"
+        - label: "Without FFmpeg, the app explained clearly how to install it"
+  - type: textarea
+    id: notes
+    attributes:
+      label: What didn't work, or felt confusing
+      description: Anything goes, from crashes to a label you didn't understand. Screenshots help.
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Anything unusual about your setup? (optional)
+      placeholder: "Two screens at different scaling, an old GPU, a 50-megapixel image…"

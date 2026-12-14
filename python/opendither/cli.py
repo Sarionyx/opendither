@@ -53,7 +53,7 @@ def build_parser():
     p.add_argument("--format", help="output format when writing to a folder (png, webp, gif, jpg...); "
                                     "default: png, or the input's format for animations")
     p.add_argument("--save-recipe", help="write the effective recipe to this JSON file")
-    v = p.add_argument_group("video (needs ffmpeg on PATH)")
+    v = p.add_argument_group("video (needs FFmpeg; run a video command without it to see how to install it)")
     v.add_argument("--max-size", type=int, default=0, help="limit the long side of video frames")
     v.add_argument("--react", choices=[k for k in SOURCES if k not in ("off", "mic")],
                    help="animate a setting: media = the video's sound, pulse = a beat")

@@ -1,0 +1,63 @@
+name: Bug report
+description: Something doesn't work, or works differently than you expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! OpenDither is still in development, and every report helps.
+        For a security issue, please use **Security → Report a vulnerability** instead.
+  - type: input
+    id: version
+    attributes:
+      label: OpenDither version
+      description: In the app, Help ▸ About. For the CLI, `opendither-cli --version` or `opendither --version`.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: flavour
+    attributes:
+      label: Which OpenDither?
+      multiple: true
+      options:
+        - Desktop app (Rust, the default download)
+        - Desktop app (Python)
+        - Web app
+        - Command line
+        - MCP server (Claude Code or another assistant)
+        - JavaScript library or <open-dither>
+        - Python library
+        - Install script or winget
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Windows 11, macOS 15 on Apple silicon, Ubuntu 24.04, Chrome 140…"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step. If a recipe is involved, paste it (Recipe tab, or File ▸ Save Recipe).
+      placeholder: |
+        1. Open a 4000×3000 JPEG
+        2. Click the Newspaper look
+        3. Export as PNG
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      description: Error messages, screenshots or the image you used help a lot (drag them here).
+    validations:
+      required: true
+  - type: input
+    id: ffmpeg
+    attributes:
+      label: FFmpeg version (for video problems only)
+      description: The first line of `ffmpeg -version`, or "not installed".

@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.4.0 — solid foundations
+
+This release is about trust and upkeep rather than new effects: one source of truth, tests that
+compare the three engines on anything, verifiable downloads, a native Linux app and easier setup.
+
+### New
+- **Linux gets the native Rust app**, command-line tool and MCP server (x64, glibc 2.35 or newer),
+  with a menu entry and icon. The Python build for Linux is now `OpenDither-Linux-Python.tar.gz`.
+- **One-command install** for Windows (`install.ps1`), macOS and Linux (`install.sh`): the app, the
+  CLI and the MCP server, checked against the release's checksums, with `--with-ffmpeg` to add FFmpeg.
+  A winget package (`Sarionyx.OpenDither`) is on its way.
+- **Verifiable releases**: every file is listed in `SHA256SUMS.txt`, has a GitHub build attestation,
+  and the release includes software bills of materials. See SECURITY.md, *Verifying a download*.
+- **A welcome screen** in both desktop apps, and **Help ▸ Check for Updates** and **Report a Bug**,
+  which open the project's pages in your browser. The apps still never go online.
+- **FFmpeg only when you need it**: the apps find it where package managers install it, even if it
+  was installed after the app started, and when a video action needs it they show the command for
+  your system, with *Copy Command* and *Download Page* buttons.
+- Issue forms for bug reports, ideas, and *Help test OpenDither*; a code of conduct, governance,
+  roadmap and architecture guide; supported platforms in the README.
+
+### Changed
+- **`spec/` is the single source of truth.** The algorithm list moved to `spec/algorithms.json`;
+  the JavaScript and Python engines get generated copies of all shared data, and CI fails if a copy
+  is out of date. The Rust engine is now its own small crate, `opendither-core`.
+- **Gamma** goes through a table of 256 rounded `pow()` results (spec §4). Math libraries round
+  `pow()` differently, and the new cross-engine test caught JavaScript disagreeing with Python and
+  Rust on Windows. Outputs are unchanged for the reference vectors.
+- **Values of the wrong type** in a recipe (a list for `invert`, `null` for `gamma`, a word for a
+  number…) are now read the same way by every engine, as spec §1 describes.
+
+### Fixes
+- A recipe whose `algorithm` was not a string (for example a list) crashed the Python engine,
+  including through the MCP server; it now falls back to the default, like the other engines.
+
+### Tests
+- Random images and recipes, including malformed values and every gamma the sliders allow, run
+  through JavaScript, Python and Rust on Windows, macOS and Linux, and must agree bit for bit.
+- The Python and Rust CLIs must write identical files; Hypothesis property tests; both desktop apps
+  driven offscreen; line coverage of the three engines on each CI run.
+- Dependabot, and a weekly audit of the Rust and Python dependencies against known vulnerabilities.
+
 ## 0.3.5 — OpenDither for Claude Code
 
 ### New

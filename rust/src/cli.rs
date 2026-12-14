@@ -33,8 +33,8 @@ Dither images from the command line. Settings mirror the OpenDither recipe forma
       --list            list algorithms, looks and palettes
       --version         show the version
 
-Video (needs ffmpeg on PATH): .mp4 .mov .m4v .webm .mkv .avi inputs become .mp4 (or --format webm/gif),
-keeping their sound.
+Video (needs FFmpeg; without it, a video command says how to install it): .mp4 .mov .m4v .webm
+.mkv .avi inputs become .mp4 (or --format webm/gif), keeping their sound.
       --max-size N      limit the long side of video frames
       --react D         animate a setting: media = the video's sound, pulse = a beat
       --react-target T  setting moved by --react: scale, strength, brightness, contrast, gamma, lowpoly,
