@@ -68,11 +68,12 @@ jobs:
             Linux)   ./dist/OpenDither --self-test && tar -czf "${{ matrix.asset }}" -C dist OpenDither ;;
           esac || { cat selftest.log 2>/dev/null; exit 1; }
       - name: Software bill of materials of the Python apps
-        # every package PyInstaller bundled, with its exact version (the same on the three systems)
+        # the environment the apps were built from (the same packages on the three systems), with
+        # exact versions; the SBOM tool runs from its own environment so it doesn't list itself
         if: runner.os == 'Linux'
         run: |
-          pip install cyclonedx-bom
-          cyclonedx-py environment --of JSON -o OpenDither-Python-apps.cdx.json
+          python -m venv "$RUNNER_TEMP/sbom" && "$RUNNER_TEMP/sbom/bin/pip" install -q cyclonedx-bom
+          "$RUNNER_TEMP/sbom/bin/cyclonedx-py" environment --of JSON -o OpenDither-Python-apps.cdx.json "$(command -v python)"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
@@ -219,21 +220,22 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-          merge-multiple: true
       - name: Software bill of materials of the source (Rust crates, Python and JavaScript packages)
         uses: anchore/sbom-action@v0
         with:
           path: .
           format: spdx-json
-          output-file: assets/opendither-source.spdx.json
+          output-file: opendither-source.spdx.json
           upload-artifact: false
           upload-release-assets: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
       - name: Checksums
-        working-directory: assets
-        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          mv opendither-source.spdx.json assets/
+          cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v2
         with:
           subject-path: assets/*
@@ -259,6 +261,9 @@ jobs:
       OPENDITHER_RELEASE: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v5
+      - name: Linux sound library (any desktop has it; the Rust programs link to it)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: macOS and Linux
         if: runner.os != 'Windows'
         run: |

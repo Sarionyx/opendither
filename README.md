@@ -290,7 +290,7 @@ setup. What comes next, in order of priority, is in [ROADMAP.md](ROADMAP.md).
 |---|---|---|
 | Rust apps and CLIs, Windows | Windows 10, 64-bit | latest Windows runner |
 | Rust apps and CLIs, macOS | macOS 11 Big Sur (Apple silicon or Intel) | latest macOS runner |
-| Rust apps and CLIs, Linux | x86-64 with glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer) and OpenGL | built on Ubuntu 22.04, tested on the latest Ubuntu |
+| Rust apps and CLIs, Linux | x86-64 with glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer), ALSA (`libasound2`) and OpenGL | built on Ubuntu 22.04, tested on the latest Ubuntu |
 | Python library, CLI and app | Python 3.10 | 3.10 and 3.13 on the three systems |
 | JavaScript library | Node 16, or any browser from the last few years | Node 22 |
 | Web app | current Chrome, Edge, Firefox or Safari | |

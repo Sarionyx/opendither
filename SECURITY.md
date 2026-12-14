@@ -52,7 +52,7 @@ To make sure a file really comes from this repository and wasn't changed, every 
   `gh attestation verify OpenDither-Windows.exe --repo Sarionyx/opendither`.
   The repository's *Attestations* page lists them too.
 - **Software bills of materials**: `opendither-source.spdx.json` lists the Rust crates and the
-  other packages the source uses, with their versions; `OpenDither-Python-apps.cdx.json` lists every
-  package bundled in the Python apps.
+  other packages the source uses, with their versions; `OpenDither-Python-apps.cdx.json` lists the
+  Python packages, with exact versions, of the environment the Python apps were built from.
 
 The install scripts in `packaging/` check every file against `SHA256SUMS.txt` before installing.
