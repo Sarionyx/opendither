@@ -8,8 +8,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QImage, QKeySequence, QPainter, QPixmap
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QImage, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QDoubleSpinBox, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea,
@@ -18,11 +18,12 @@ from PySide6.QtWidgets import (
 
 from .. import ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings
 from ..core import resolve_palette, to_hex
-from ..video import SOURCES, TARGETS, VIDEO_EXT
+from ..video import SOURCES, TARGETS, VIDEO_EXT, has_ffmpeg
 from . import icons
 from .canvas import Canvas, Navigator
 from .layers import LayersPanel
 from .media import MediaMixin
+from .theme import C
 from .widgets import FlowLayout, Section, Segmented, SliderField, SwatchBar, field_label
 
 TOOL_NAMES = {"hand": "Hand Tool", "zoom": "Zoom Tool", "compare": "Compare Tool"}
@@ -34,6 +35,9 @@ SEEDED = {"random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "cl
           "column-noise", "row-shift"}
 QUEUED = {"riemersma", "z-order", "spiral-scan", "dot-diffusion", "knoll-8", "knoll-4"}
 FS_VARIANTS = {"floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift"}
+REPO = "https://github.com/Sarionyx/opendither"
+RELEASES = REPO + "/releases"           # the apps never go online: Check for Updates opens this in the browser
+NEW_ISSUE = REPO + "/issues/new/choose"
 
 
 def np_to_pixmap(a):
@@ -141,6 +145,8 @@ class MainWindow(MediaMixin, QMainWindow):
         self.a_orig = self._act("Show Original", self.toggle_original, checkable=True)
         self.a_shortcuts = self._act("Keyboard Shortcuts", self.show_shortcuts, "F1")
         self.a_about = self._act("About OpenDither", self.show_about)
+        self.a_updates = self._act("Check for Updates…", lambda: QDesktopServices.openUrl(QUrl(RELEASES)))
+        self.a_bug = self._act("Report a Bug…", lambda: QDesktopServices.openUrl(QUrl(NEW_ISSUE)))
 
         self.tool_group = QActionGroup(self)
         self.tool_actions = {}
@@ -168,8 +174,8 @@ class MainWindow(MediaMixin, QMainWindow):
             v.addSeparator() if a is None else v.addAction(a)
         self.view_menu = v
         h = mb.addMenu("&Help")
-        h.addAction(self.a_shortcuts)
-        h.addAction(self.a_about)
+        for a in (self.a_shortcuts, None, self.a_updates, self.a_bug, None, self.a_about):
+            h.addSeparator() if a is None else h.addAction(a)
 
     def _build_options_bar(self):
         tb = QToolBar("Options")
@@ -254,6 +260,38 @@ class MainWindow(MediaMixin, QMainWindow):
         lay.addWidget(self.doc_tabs)
         lay.addWidget(self.canvas, 1)
         self.setCentralWidget(w)
+        self.canvas.set_welcome(self._build_welcome())
+
+    def _build_welcome(self):
+        """What a first launch shows: how to start, and whether video export can work."""
+        w = QWidget()
+        w.setObjectName("welcome")
+        lay = QVBoxLayout(w)
+        lay.setSpacing(10)
+        title = QLabel("OpenDither")
+        title.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(title, 0, Qt.AlignHCenter)
+        lay.addWidget(QLabel("Dither an image, a video or your camera."), 0, Qt.AlignHCenter)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        for text, slot in (("Open Image or Video…", self.open_dialog), ("Try the Sample", self.open_sample)):
+            b = QPushButton(text)
+            b.setMinimumWidth(170)
+            b.clicked.connect(slot)
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        hint = QLabel("or drop a file here, or paste an image (Ctrl+V). Recipe files (.json) work too.")
+        hint.setStyleSheet(f"color: {C['dim']};")
+        lay.addWidget(hint, 0, Qt.AlignHCenter)
+        if not has_ffmpeg():
+            ff = QPushButton("Recording and video export need FFmpeg: how to install it")
+            ff.setFlat(True)
+            ff.setStyleSheet(f"color: {C['accent_hi']}; border: none; background: transparent;")
+            ff.setCursor(Qt.PointingHandCursor)
+            ff.clicked.connect(self._ffmpeg_dialog)
+            lay.addWidget(ff, 0, Qt.AlignHCenter)
+        return w
 
     def _dock(self, title, widget, area=Qt.RightDockWidgetArea):
         d = QDockWidget(title, self)

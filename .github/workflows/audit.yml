@@ -1,0 +1,36 @@
+name: audit
+
+# Checks every dependency against the public advisory databases (RustSec, PyPI / OSV), weekly and
+# whenever the dependencies change. A failure means a known vulnerability needs an update.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["rust/Cargo.lock", "rust/**/Cargo.toml", "python/pyproject.toml", ".github/workflows/audit.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit
+        working-directory: rust
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # the newest versions pip picks today, as a fresh install or the release apps would get them
+      - run: python -m pip install --upgrade pip && pip install "./python[gui]" pip-audit
+      - run: pip-audit --skip-editable

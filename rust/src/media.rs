@@ -115,15 +115,65 @@ pub fn rms_level(samples: &[f32]) -> f64 {
 
 // ------------------------------------------------------------------ ffmpeg
 
+pub const FFMPEG_DOWNLOAD: &str = "https://ffmpeg.org/download.html";
+
+/// The one command that installs FFmpeg on this system (the same text as the Python app).
+pub fn ffmpeg_install_command() -> &'static str {
+    if cfg!(windows) {
+        "winget install --id Gyan.FFmpeg --exact"
+    } else if cfg!(target_os = "macos") {
+        "brew install ffmpeg"
+    } else {
+        "sudo apt install ffmpeg"
+    }
+}
+
+/// What to say when video is asked for and FFmpeg is missing.
+pub fn ffmpeg_help() -> String {
+    let place = if cfg!(windows) {
+        "in a terminal"
+    } else if cfg!(target_os = "macos") {
+        "in Terminal, with Homebrew (https://brew.sh)"
+    } else {
+        "in a terminal, or with your distribution's package manager"
+    };
+    format!(
+        "Video needs FFmpeg, which was not found. Install it {place}:\n\n    {}\n\nthen try again. Other ways to get it: {FFMPEG_DOWNLOAD}",
+        ffmpeg_install_command()
+    )
+}
+
+/// Where package managers put FFmpeg, for apps started before it was installed (their PATH is
+/// older) or from Finder (which does not read the shell's PATH).
+fn tool_dirs() -> Vec<PathBuf> {
+    let env = |k: &str, d: &str| std::env::var_os(k).map_or_else(|| PathBuf::from(d), PathBuf::from);
+    if cfg!(windows) {
+        vec![
+            env("LOCALAPPDATA", "").join(r"Microsoft\WinGet\Links"),
+            env("ProgramFiles", r"C:\Program Files").join(r"WinGet\Links"),
+            env("ProgramData", r"C:\ProgramData").join(r"chocolatey\bin"),
+            env("USERPROFILE", "").join(r"scoop\shims"),
+        ]
+    } else if cfg!(target_os = "macos") {
+        ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"].iter().map(PathBuf::from).collect()
+    } else {
+        ["/usr/local/bin", "/usr/bin", "/snap/bin"].iter().map(PathBuf::from).collect()
+    }
+}
+
+fn find_tool(name: &str) -> Option<PathBuf> {
+    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).chain(tool_dirs()).map(|d| d.join(&file)).find(|p| p.is_file())
+}
+
+/// True when ffmpeg and ffprobe can be found. Nothing but video needs them.
+pub fn has_ffmpeg() -> bool {
+    find_tool("ffmpeg").is_some() && find_tool("ffprobe").is_some()
+}
+
 fn tool(name: &str) -> Command {
-    // Apps opened from Finder do not get the shell PATH, so look where Homebrew installs too.
-    #[cfg(target_os = "macos")]
-    let name = &["/opt/homebrew/bin", "/usr/local/bin"]
-        .iter()
-        .map(|d| format!("{d}/{name}"))
-        .find(|p| Path::new(p).exists())
-        .unwrap_or_else(|| name.to_string());
-    let mut c = Command::new(name);
+    let mut c = Command::new(find_tool(name).unwrap_or_else(|| PathBuf::from(name)));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -134,7 +184,7 @@ fn tool(name: &str) -> Command {
 
 fn missing(e: std::io::Error, name: &str) -> String {
     if e.kind() == std::io::ErrorKind::NotFound {
-        format!("{name} was not found. Install FFmpeg (https://ffmpeg.org) and add it to PATH to open and export videos.")
+        ffmpeg_help()
     } else {
         format!("{name}: {e}")
     }

@@ -1,0 +1,20 @@
+# Weekly pull requests for outdated or vulnerable dependencies. Each one runs the full test suite.
+# (The JavaScript engine has no dependencies; the Python package only asks for minimum versions.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+    groups:
+      rust-minor:
+        patterns: ["*"]
+        update-types: [minor, patch]

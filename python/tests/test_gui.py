@@ -97,3 +97,35 @@ def test_sample_reset_and_close(win):
     assert win.recipe()["contrast"] == 0
     win.close_doc()
     assert win.src is None and win.result is None
+
+
+def test_welcome_shows_until_an_image_is_open(win):
+    assert not win.canvas.welcome.isHidden()
+    win.open_sample()
+    assert win.canvas.welcome.isHidden()
+    win.close_doc()
+    assert not win.canvas.welcome.isHidden()
+
+
+def test_video_export_without_ffmpeg_explains_how_to_install_it(win, monkeypatch):
+    from opendither import video as V
+    from opendither.gui import media
+
+    monkeypatch.setattr(media.V, "has_ffmpeg", lambda: False)
+    shown = []
+    monkeypatch.setattr(win, "_ffmpeg_dialog", lambda: shown.append(True))
+    win.open_sample()
+    rendered(win)
+    win.toggle_record()
+    assert shown and win.recorder is None
+    assert V.ffmpeg_install_command() in V.ffmpeg_help()
+
+
+def test_help_menu_opens_releases_and_issues_in_the_browser(win, monkeypatch):
+    from opendither.gui import window
+
+    opened = []
+    monkeypatch.setattr(window.QDesktopServices, "openUrl", lambda url: opened.append(url.toString()))
+    win.a_updates.trigger()
+    win.a_bug.trigger()
+    assert opened == [window.RELEASES, window.NEW_ISSUE]

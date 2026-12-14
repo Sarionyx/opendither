@@ -84,7 +84,11 @@ skipped.
 2. contrast `c ≠ 0`: `k = (100 + c) / 100`, `f = k * k`, `v = (v - 127.5) * f + 127.5`
 3. saturation `s ≠ 0`: `L = 0.299*r + 0.587*g + 0.114*b` (from the current values),
    `k = 1 + s / 100`, `v = L + (v - L) * k`
-4. gamma `g ≠ 1`: clamp `v` to [0, 255], `ig = 1 / g`, `v = 255 * pow(v / 255, ig)`
+4. gamma `g ≠ 1`: once per recipe, with `ig = 1 / g`, build the table
+   `T[i] = floor(255 * pow(i / 255, ig) * 65536 + 0.5) / 65536` for `i = 0 … 255`, and let `T[256] = T[255]`.
+   Then clamp `v` to [0, 255], `i = floor(v)`, `v = T[i] + (T[i + 1] - T[i]) * (v - i)`.
+   (`pow` is the one function math libraries round differently. Rounding its 256 results to 1/65536
+   makes a difference in the last bit almost never reach the table, so engines stay bit-exact.)
 5. invert: `v = 255 - v`
 6. clamp `v` to [0, 255]
 7. sharpen `k > 0` (a second pass over the clamped buffer, reading only pre-sharpen values):

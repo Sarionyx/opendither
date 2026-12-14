@@ -621,7 +621,21 @@ fn adjust(buf: &mut [f64], s: &Settings, w: usize, h: usize) {
     let ck = (100.0 + ct) / 100.0;
     let cf = ck * ck;
     let sk = 1.0 + sat / 100.0;
-    let ig = 1.0 / gm;
+    // gamma through a table of 256 rounded pow() results, so every engine agrees (spec §4 step 4)
+    let mut gt = [0.0f64; 257];
+    if gm != 1.0 {
+        let ig = 1.0 / gm;
+        for (i, t) in gt.iter_mut().take(256).enumerate() {
+            *t = (255.0 * (i as f64 / 255.0).powf(ig) * 65536.0 + 0.5).floor() / 65536.0;
+        }
+        gt[256] = gt[255];
+    }
+    let gamma = |v: f64| {
+        let v = clamp(v, 0.0, 255.0);
+        let k = v.floor();
+        let i = k as usize;
+        gt[i] + (gt[i + 1] - gt[i]) * (v - k)
+    };
     for px in buf.chunks_mut(3) {
         let (mut r, mut g, mut b) = (px[0], px[1], px[2]);
         if br != 0.0 {
@@ -641,9 +655,9 @@ fn adjust(buf: &mut [f64], s: &Settings, w: usize, h: usize) {
             b = l + (b - l) * sk;
         }
         if gm != 1.0 {
-            r = 255.0 * (clamp(r, 0.0, 255.0) / 255.0).powf(ig);
-            g = 255.0 * (clamp(g, 0.0, 255.0) / 255.0).powf(ig);
-            b = 255.0 * (clamp(b, 0.0, 255.0) / 255.0).powf(ig);
+            r = gamma(r);
+            g = gamma(g);
+            b = gamma(b);
         }
         if inv {
             r = 255.0 - r;

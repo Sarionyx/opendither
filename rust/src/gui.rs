@@ -11,6 +11,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Instant;
 
+/// The app never goes online: Help opens these in the browser.
+const RELEASES: &str = "https://github.com/Sarionyx/opendither/releases";
+const NEW_ISSUE: &str = "https://github.com/Sarionyx/opendither/issues/new/choose";
+
 const FRAME: Color32 = Color32::from_rgb(0x1f, 0x1f, 0x1f);
 const BAR: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2b);
 const PANEL: Color32 = Color32::from_rgb(0x32, 0x32, 0x32);
@@ -92,6 +96,8 @@ pub struct App {
     hex_text: Option<String>,
     status: String,
     show_about: bool,
+    show_ffmpeg: bool,
+    ffmpeg_found: bool,
     // live sources and animation (spec §14)
     anim: Anim,
     level: f64,
@@ -140,6 +146,8 @@ impl App {
             hex_text: None,
             status: String::new(),
             show_about: false,
+            show_ffmpeg: false,
+            ffmpeg_found: media::has_ffmpeg(),
             anim: Anim::default(),
             level: 0.0,
             frame: 0,
@@ -327,7 +335,17 @@ impl App {
     }
 
     // ------------------------------------------------------------ live sources, animation, recording
+    /// True when FFmpeg is installed; otherwise explain how to get it.
+    fn need_ffmpeg(&mut self) -> bool {
+        self.ffmpeg_found = media::has_ffmpeg();
+        self.show_ffmpeg = !self.ffmpeg_found;
+        self.ffmpeg_found
+    }
+
     fn open_video(&mut self, ctx: &egui::Context, path: PathBuf) {
+        if !self.need_ffmpeg() {
+            return;
+        }
         self.stop_live();
         let c = ctx.clone();
         match Live::video(&path, move || c.request_repaint()) {
@@ -342,6 +360,9 @@ impl App {
     fn toggle_camera(&mut self, ctx: &egui::Context) {
         if self.live.as_ref().map_or(false, |l| l.camera) {
             self.stop_live();
+            return;
+        }
+        if !self.need_ffmpeg() {
             return;
         }
         self.stop_live();
@@ -447,6 +468,9 @@ impl App {
             return;
         };
         let img = res.image.clone();
+        if !self.need_ffmpeg() {
+            return;
+        }
         let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(s, _)| s).to_string();
         let Some(path) = rfd::FileDialog::new().set_file_name(format!("{stem}-live.mp4"))
             .add_filter("MP4 video", &["mp4"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"]).save_file() else { return };
@@ -750,14 +774,37 @@ impl App {
         self.zoom_at(next, at, ppp);
     }
 
+    /// What a first launch shows: how to start, and whether video can work.
+    fn welcome(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
+        let area = Rect::from_center_size(rect.center(), Vec2::new(520.0, 170.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            ui.vertical_centered(|ui| {
+                ui.label(egui::RichText::new("OpenDither").size(24.0).strong());
+                ui.label("Dither an image, a video or your camera.");
+                ui.add_space(6.0);
+                ui.allocate_ui_with_layout(Vec2::new(330.0, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if ui.add_sized([170.0, 26.0], egui::Button::new("Open Image or Video…")).clicked() { self.open_dialog(&ctx); }
+                    if ui.add_sized([150.0, 26.0], egui::Button::new("Try the Sample")).clicked() {
+                        self.load_image(&ctx, sample(), "sample.png".into());
+                    }
+                });
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("or drop a file here, or paste an image (Ctrl+V). Recipe files (.json) work too.").color(DIM));
+                if !self.ffmpeg_found && ui.link("Video and the camera need FFmpeg: how to install it").clicked() {
+                    self.show_ffmpeg = true;
+                }
+            });
+        });
+    }
+
     fn canvas(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         let ppp = ui.ctx().pixels_per_point();
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, PASTEBOARD);
         let Some(orig) = self.original.clone() else {
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER,
-                "Drop an image here, paste one (Ctrl+V), or use File > Open", egui::FontId::proportional(14.0), DIM);
+            self.welcome(ui, rect);
             return;
         };
         if self.fit_pending {
@@ -1140,6 +1187,10 @@ impl eframe::App for App {
                     ui.checkbox(&mut self.compare, "Split Compare   C");
                 });
                 ui.menu_button("Help", |ui| {
+                    // the app never goes online: these open the project's pages in the browser
+                    if ui.button("Check for Updates…").clicked() { ctx.open_url(egui::OpenUrl::new_tab(RELEASES)); ui.close(); }
+                    if ui.button("Report a Bug…").clicked() { ctx.open_url(egui::OpenUrl::new_tab(NEW_ISSUE)); ui.close(); }
+                    ui.separator();
                     if ui.button("About OpenDither").clicked() { self.show_about = true; ui.close(); }
                 });
                 let title = if self.src.is_some() { format!("{} @ {}", self.name, pct(self.zoom)) } else { "OpenDither".into() };
@@ -1316,6 +1367,24 @@ impl eframe::App for App {
                 Ok(n) => format!("Exported the video ({n} frames)"),
                 Err(e) => e,
             };
+        }
+        if self.show_ffmpeg {
+            let mut open = true;
+            egui::Window::new("FFmpeg needed").open(&mut open).collapsible(false).resizable(false).show(&ctx, |ui| {
+                ui.label(media::ffmpeg_help());
+                ui.horizontal(|ui| {
+                    if ui.button("Copy Command").clicked() {
+                        ctx.copy_text(media::ffmpeg_install_command().into());
+                        self.status = "Copied: paste it in a terminal, then try again".into();
+                    }
+                    if ui.button("Download Page").clicked() { ctx.open_url(egui::OpenUrl::new_tab(media::FFMPEG_DOWNLOAD)); }
+                    if ui.button("Check Again").clicked() {
+                        self.ffmpeg_found = media::has_ffmpeg();
+                        self.status = if self.ffmpeg_found { "FFmpeg found: video works".into() } else { "FFmpeg still not found".into() };
+                    }
+                });
+            });
+            self.show_ffmpeg = open && !self.ffmpeg_found;
         }
         if self.show_about {
             egui::Window::new("About OpenDither").open(&mut self.show_about).collapsible(false).resizable(false).show(&ctx, |ui| {
@@ -1553,6 +1622,24 @@ mod tests {
         // the render matches the engine called directly, so the UI adds nothing of its own
         let direct = engine::dither(&sample(), &json!({"look": "halftone-mosaic"})).unwrap();
         assert!(h.state().result.as_ref().unwrap().image.data == direct.image.data);
+    }
+
+    #[test]
+    fn first_launch_offers_the_sample_and_explains_ffmpeg() {
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 1000.0)).build_eframe(|cc| App::new(cc, None));
+        h.step();
+        h.get_by_label("Try the Sample").click();
+        rendered(&mut h);
+        assert_eq!(h.state().name, "sample.png");
+
+        // without FFmpeg, video explains how to install it instead of failing
+        h.state_mut().ffmpeg_found = false;
+        h.state_mut().show_ffmpeg = true;
+        h.step();
+        h.step();
+        h.get_by_label("Copy Command");
+        h.get_by_label("Download Page");
+        assert!(media::ffmpeg_help().contains(media::ffmpeg_install_command()));
     }
 
     #[test]

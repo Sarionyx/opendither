@@ -88,6 +88,19 @@ _SPACES = " \t\r\n"
 _DECIMAL = re.compile(r"[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][+-]?[0-9]+)?")
 
 
+def _gamma_table(ig):
+    """256 rounded pow() results, so every engine agrees (spec §4 step 4)."""
+    t = [math.floor(255 * math.pow(i / 255, ig) * 65536 + 0.5) / 65536 for i in range(256)]
+    return np.array(t + t[-1:], dtype=np.float64)
+
+
+def _gamma(t, v):
+    v = np.clip(v, 0, 255)
+    k = np.floor(v)
+    i = k.astype(np.int64)
+    return t[i] + (t[i + 1] - t[i]) * (v - k)
+
+
 def _num(v, default):
     if isinstance(v, str):
         v = v.strip(_SPACES)
@@ -377,10 +390,8 @@ def _adjust(buf, s):
         k = 1 + s["saturation"] / 100
         r, g, b = L + (r - L) * k, L + (g - L) * k, L + (b - L) * k
     if s["gamma"] != 1:
-        ig = 1 / s["gamma"]
-        r = 255 * np.power(np.clip(r, 0, 255) / 255, ig)
-        g = 255 * np.power(np.clip(g, 0, 255) / 255, ig)
-        b = 255 * np.power(np.clip(b, 0, 255) / 255, ig)
+        t = _gamma_table(1 / s["gamma"])
+        r, g, b = _gamma(t, r), _gamma(t, g), _gamma(t, b)
     if s["invert"]:
         r, g, b = 255 - r, 255 - g, 255 - b
     out = np.clip(np.stack([r, g, b], axis=-1), 0, 255)

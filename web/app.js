@@ -1141,7 +1141,7 @@
   function about() {
     modal('About OpenDither', [
       '<b>OpenDither ' + OD.version + '</b> — free and open-source dithering for everyone.',
-      'The same engine ships as a JavaScript library, an <code>&lt;open-dither&gt;</code> web component, and a Python desktop app and CLI. Recipes are portable between all of them.',
+      'The same engine ships as a JavaScript library, an <code>&lt;open-dither&gt;</code> web component, desktop apps for Windows, macOS and Linux, command-line tools and an MCP server. Recipes are portable between all of them.',
       'MIT licensed. Rendering engine: ' + engine + '.'
     ]);
   }
@@ -1167,6 +1167,8 @@
     compare: function () { setCompare(!state.compare); },
     'toggle-original': function () { state.showOriginal = !state.showOriginal; $('#origBtn').classList.toggle('active', state.showOriginal); applyView(); },
     shortcuts: shortcuts,
+    releases: function () { window.open('https://github.com/Sarionyx/opendither/releases', '_blank', 'noopener'); },
+    'report-bug': function () { window.open('https://github.com/Sarionyx/opendither/issues/new/choose', '_blank', 'noopener'); },
     about: about
   };
   function run(cmd) { if (COMMANDS[cmd]) COMMANDS[cmd](); }

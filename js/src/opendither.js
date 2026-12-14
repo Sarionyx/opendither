@@ -224,6 +224,19 @@
     return d;
   }
 
+  // gamma through a table of 256 rounded pow() results, so every engine agrees (spec §4 step 4)
+  function gammaTable(ig) {
+    var t = new Float64Array(257);
+    for (var i = 0; i < 256; i++) t[i] = Math.floor(255 * Math.pow(i / 255, ig) * 65536 + 0.5) / 65536;
+    t[256] = t[255];
+    return t;
+  }
+  function gamma(t, v) {
+    v = clamp(v, 0, 255);
+    var i = Math.floor(v);
+    return t[i] + (t[i + 1] - t[i]) * (v - i);
+  }
+
   function parseColor(c) {
     if (Array.isArray(c)) return [clamp(c[0] | 0, 0, 255), clamp(c[1] | 0, 0, 255), clamp(c[2] | 0, 0, 255)];
     var s = String(c).trim().replace(/^#/, '');
@@ -475,7 +488,7 @@
     var bOff = br * 2.55;
     var ck = (100 + ct) / 100, cf = ck * ck;
     var sk = 1 + sat / 100;
-    var ig = 1 / gm;
+    var gt = gm !== 1 ? gammaTable(1 / gm) : null;
     var n = buf.length;
     for (var i = 0; i < n; i += 3) {
       var r = buf[i], g = buf[i + 1], b = buf[i + 2];
@@ -485,11 +498,7 @@
         var L = 0.299 * r + 0.587 * g + 0.114 * b;
         r = L + (r - L) * sk; g = L + (g - L) * sk; b = L + (b - L) * sk;
       }
-      if (gm !== 1) {
-        r = 255 * Math.pow(clamp(r, 0, 255) / 255, ig);
-        g = 255 * Math.pow(clamp(g, 0, 255) / 255, ig);
-        b = 255 * Math.pow(clamp(b, 0, 255) / 255, ig);
-      }
+      if (gm !== 1) { r = gamma(gt, r); g = gamma(gt, g); b = gamma(gt, b); }
       if (inv) { r = 255 - r; g = 255 - g; b = 255 - b; }
       buf[i] = clamp(r, 0, 255); buf[i + 1] = clamp(g, 0, 255); buf[i + 2] = clamp(b, 0, 255);
     }

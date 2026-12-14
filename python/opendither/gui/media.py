@@ -1,7 +1,7 @@
 """Live sources for the desktop app: video files, the camera, the microphone, animation and recording.
 
-Qt Multimedia plays video and the camera (it ships with PySide6). ffmpeg, when on PATH, adds the
-video-sound driver, recording and video export.
+Qt Multimedia plays video and the camera (it ships with PySide6). FFmpeg is optional: only the
+video-sound driver, recording and video export need it, and they explain how to install it.
 """
 from __future__ import annotations
 
@@ -10,13 +10,14 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QThread, QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices
 try:
     from PySide6.QtMultimedia import (
         QAudioFormat, QAudioOutput, QAudioSource, QCamera, QMediaCaptureSession, QMediaDevices, QMediaPlayer, QVideoSink,
     )
 except ImportError:  # a system without Qt Multimedia libraries: images still work
     QMediaPlayer = None
-from PySide6.QtWidgets import QFileDialog, QProgressDialog
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QProgressDialog
 
 from .. import ENGINE
 from .. import video as V
@@ -79,6 +80,8 @@ class MediaMixin:
                 self._start_mic()
             elif value == "media" and not (self.live and self.live["kind"] == "video"):
                 self.statusBar().showMessage("Open a video file to use its sound", 4000)
+            elif value == "media" and self.live["levels"] is None and self._need_ffmpeg():
+                self._load_levels()
             if value == "off":
                 self.level = 0.0
         self._update_timer()
@@ -93,6 +96,27 @@ class MediaMixin:
         job.start()
 
     # ---------------------------------------------------------------- video files and camera
+    def _need_ffmpeg(self):
+        """True when FFmpeg is installed; otherwise explain how to get it."""
+        if V.has_ffmpeg():
+            return True
+        self._ffmpeg_dialog()
+        return False
+
+    def _ffmpeg_dialog(self):
+        box = QMessageBox(QMessageBox.Information, "FFmpeg needed", V.ffmpeg_help(), QMessageBox.NoButton, self)
+        box.setTextFormat(Qt.PlainText)
+        box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        copy = box.addButton("Copy Command", QMessageBox.ActionRole)
+        page = box.addButton("Download Page", QMessageBox.ActionRole)
+        box.addButton(QMessageBox.Close)
+        box.exec()
+        if box.clickedButton() is copy:
+            QApplication.clipboard().setText(V.ffmpeg_install_command())
+            self.statusBar().showMessage("Copied: paste it in a terminal, then try again", 6000)
+        elif box.clickedButton() is page:
+            QDesktopServices.openUrl(QUrl(V.FFMPEG_DOWNLOAD))
+
     def _no_multimedia(self):
         if QMediaPlayer is None:
             self._warn("Video", "Video, camera and microphone need Qt Multimedia, which could not be loaded.")
@@ -116,11 +140,11 @@ class MediaMixin:
         player.play()
         self._update_live_buttons()
         self._update_timer()
-        try:
-            V.ffmpeg_path()
-        except RuntimeError:
-            return  # plays fine; the video-sound driver and export need ffmpeg
-        live = self.live
+        if V.has_ffmpeg():  # plays fine without it; only the video-sound driver and export need it
+            self._load_levels()
+
+    def _load_levels(self):
+        live, path = self.live, self.live["path"]
         self._run(lambda: V.audio_levels(path, LEVEL_FPS),
                   lambda r: live.__setitem__("levels", None if isinstance(r, Exception) else r))
 
@@ -250,10 +274,7 @@ class MediaMixin:
         if self.result is None:
             self.statusBar().showMessage("Open an image, a video or the camera first", 3000)
             return
-        try:
-            V.ffmpeg_path()
-        except RuntimeError as ex:
-            self._warn("Record", str(ex))
+        if not self._need_ffmpeg():
             return
         stem = Path(self.name).stem
         path, _ = QFileDialog.getSaveFileName(self, "Record Video", str(Path(self._last_dir()) / f"{stem}-live.mp4"),
@@ -302,6 +323,8 @@ class MediaMixin:
 
     # ---------------------------------------------------------------- video export (offline, every frame, with sound)
     def export_video(self, path):
+        if not self._need_ffmpeg():
+            return
         src = self.live["path"]
         anim = dict(self.anim)
         if anim["source"] == "mic":

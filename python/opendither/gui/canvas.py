@@ -3,7 +3,7 @@ import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from .theme import C
 
@@ -44,10 +44,21 @@ class Canvas(QWidget):
         self._drag = None
         self._checker = QBrush(_checker())
         self.empty_text = "Drop an image here, paste one (Ctrl+V), or use File ▸ Open"
+        self.welcome = None    # shown instead of empty_text when set
+
+    def set_welcome(self, widget):
+        lay = QVBoxLayout(self)
+        lay.addStretch(1)
+        lay.addWidget(widget, 0, Qt.AlignHCenter)
+        lay.addStretch(1)
+        self.welcome = widget
+        widget.setVisible(self.original is None)
 
     # ---------------------------------------------------------------- content
     def set_original(self, pm):
         self.original = pm
+        if self.welcome:
+            self.welcome.hide()
         self.result = None
         self.fit()
 
@@ -57,6 +68,8 @@ class Canvas(QWidget):
 
     def clear(self):
         self.original = self.result = None
+        if self.welcome:
+            self.welcome.show()
         self.update()
         self.viewChanged.emit()
 
@@ -149,8 +162,9 @@ class Canvas(QWidget):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(C["pasteboard"]))
         if not self.original:
-            p.setPen(QColor(C["faint"]))
-            p.drawText(self.rect(), Qt.AlignCenter, self.empty_text)
+            if not self.welcome:
+                p.setPen(QColor(C["faint"]))
+                p.drawText(self.rect(), Qt.AlignCenter, self.empty_text)
             return
         r = self.image_rect()
         # drop shadow + border

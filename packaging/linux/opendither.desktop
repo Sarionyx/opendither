@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenDither
+GenericName=Dithering tool
+Comment=Dither images, videos and your camera
+Exec=OpenDither %f
+Icon=opendither
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/png;image/jpeg;image/gif;image/webp;image/bmp;image/tiff;video/mp4;video/webm;video/quicktime;
+Keywords=dither;pixel;halftone;ascii;

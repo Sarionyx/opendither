@@ -1,6 +1,7 @@
 name: release
 
-# Push a tag like v0.1.0 to build the wheel and the standalone apps, test them, and publish a release.
+# Push a tag like v0.1.0 to build the wheel and the standalone apps, test them, and publish a release
+# with SHA-256 checksums, software bills of materials and build attestations (see SECURITY.md).
 on:
   push:
     tags: ["v*"]
@@ -29,7 +30,7 @@ jobs:
         include:
           - { os: windows-latest, asset: OpenDither-Windows-Python.exe }
           - { os: macos-latest, asset: OpenDither-macOS-Python.zip }
-          - { os: ubuntu-latest, asset: OpenDither-Linux.tar.gz }
+          - { os: ubuntu-latest, asset: OpenDither-Linux-Python.tar.gz }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -66,10 +67,18 @@ jobs:
                      ./dist/OpenDither.app/Contents/MacOS/OpenDither --self-test && ditto -c -k --keepParent dist/OpenDither.app "${{ matrix.asset }}" ;;
             Linux)   ./dist/OpenDither --self-test && tar -czf "${{ matrix.asset }}" -C dist OpenDither ;;
           esac || { cat selftest.log 2>/dev/null; exit 1; }
+      - name: Software bill of materials of the Python apps
+        # every package PyInstaller bundled, with its exact version (the same on the three systems)
+        if: runner.os == 'Linux'
+        run: |
+          pip install cyclonedx-bom
+          cyclonedx-py environment --of JSON -o OpenDither-Python-apps.cdx.json
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
+          path: |
+            ${{ matrix.asset }}
+            OpenDither-Python-apps.cdx.json
 
   rust-windows:
     runs-on: windows-latest
@@ -94,6 +103,9 @@ jobs:
           cp target/release/OpenDither.exe ../OpenDither-Windows.exe
           cp target/release/opendither-cli.exe ../opendither-cli-Windows.exe
           cp target/release/opendither-mcp.exe ../opendither-mcp-Windows.exe
+          # the three programs in one zip, for winget (packaging/winget)
+          mkdir zip && cp target/release/OpenDither.exe target/release/opendither-cli.exe target/release/opendither-mcp.exe zip/
+          (cd zip && 7z a -tzip ../../OpenDither-Windows.zip OpenDither.exe opendither-cli.exe opendither-mcp.exe)
       - uses: actions/upload-artifact@v4
         with:
           name: rust-windows
@@ -101,6 +113,7 @@ jobs:
             OpenDither-Windows.exe
             opendither-cli-Windows.exe
             opendither-mcp-Windows.exe
+            OpenDither-Windows.zip
 
   rust-macos:
     runs-on: macos-latest
@@ -162,17 +175,68 @@ jobs:
             opendither-cli-macOS
             opendither-mcp-macOS
 
+  rust-linux:
+    runs-on: ubuntu-22.04  # the oldest supported runner, so the binaries run on older glibc too
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev
+      - run: cargo test --release --workspace
+      - run: cargo build --release
+      - name: Self-test and package
+        run: |
+          ./target/release/opendither-cli ../js/examples/sample.png -o selftest.png --look newspaper
+          ./target/release/opendither-cli ../js/examples/sample.png -o selftest.txt --look ascii-terminal
+          test -s selftest.png && test -s selftest.txt
+          echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' > mcp-in.txt
+          ./target/release/opendither-mcp < mcp-in.txt > mcp-out.txt
+          grep -q '"dither_image"' mcp-out.txt
+          mkdir OpenDither
+          cp target/release/OpenDither target/release/opendither-cli target/release/opendither-mcp OpenDither/
+          cp ../packaging/linux/opendither.desktop ../packaging/linux/opendither.svg ../packaging/install.sh OpenDither/
+          tar -czf ../OpenDither-Linux.tar.gz OpenDither
+          cp target/release/opendither-cli ../opendither-cli-Linux
+          cp target/release/opendither-mcp ../opendither-mcp-Linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux
+          path: |
+            OpenDither-Linux.tar.gz
+            opendither-cli-Linux
+            opendither-mcp-Linux
+
   publish:
-    needs: [wheel, apps, rust-windows, rust-macos]
+    needs: [wheel, apps, rust-windows, rust-macos, rust-linux]
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # the only job allowed to write: it creates the release
+      contents: write       # the only job allowed to write: it creates the release
+      id-token: write       # build attestations: prove each file was built here, from this tag
+      attestations: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
+      - name: Software bill of materials of the source (Rust crates, Python and JavaScript packages)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: assets/opendither-source.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Checksums
+        working-directory: assets
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: assets/*
       - name: Release notes from CHANGELOG.md
         run: |
           v="${GITHUB_REF_NAME#v}"
@@ -182,3 +246,30 @@ jobs:
         with:
           body_path: notes.md
           files: assets/*
+
+  install-test:
+    # the one-command installers, against the files just published, on the three systems
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      OPENDITHER_RELEASE: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: macOS and Linux
+        if: runner.os != 'Windows'
+        run: |
+          sh packaging/install.sh
+          ~/.local/bin/opendither-cli --version
+          ~/.local/bin/opendither-cli js/examples/sample.png -o out.png --look newspaper && test -s out.png
+          sh packaging/install.sh --uninstall
+      - name: Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./packaging/install.ps1 -Destination "$env:RUNNER_TEMP\od"
+          & "$env:RUNNER_TEMP\od\opendither-cli.exe" --version
+          if ($LASTEXITCODE) { exit 1 }

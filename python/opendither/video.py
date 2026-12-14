@@ -1,14 +1,17 @@
 """Video through ffmpeg, and the animation drivers shared by the apps (spec §14).
 
-ffmpeg and ffprobe must be on PATH. They run as subprocesses with an argument list (never a shell),
+Video needs FFmpeg (ffmpeg and ffprobe), found on PATH or where package managers install it. Nothing else
+needs it. They run as subprocesses with an argument list (never a shell),
 and file names are passed as ``file:`` URLs so a name can't be read as an option or a protocol.
 """
 from __future__ import annotations
 
 import json
 import math
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -71,13 +74,60 @@ def animate(recipe, anim, level, frame):
 # ------------------------------------------------------------------ ffmpeg
 
 
+FFMPEG_DOWNLOAD = "https://ffmpeg.org/download.html"
+
+
+class FFmpegMissing(RuntimeError):
+    """Video was asked for and FFmpeg is not installed. The message says how to install it."""
+
+    def __init__(self):
+        super().__init__(ffmpeg_help())
+
+
+def ffmpeg_install_command():
+    """The one command that installs FFmpeg on this system (the same text as the Rust app)."""
+    if sys.platform == "win32":
+        return "winget install --id Gyan.FFmpeg --exact"
+    if sys.platform == "darwin":
+        return "brew install ffmpeg"
+    return "sudo apt install ffmpeg"
+
+
+def ffmpeg_help():
+    where = {"win32": "in a terminal", "darwin": "in Terminal, with Homebrew (https://brew.sh)"}.get(
+        sys.platform, "in a terminal, or with your distribution's package manager")
+    return (f"Video needs FFmpeg, which was not found. Install it {where}:\n\n    {ffmpeg_install_command()}\n\n"
+            f"then try again. Other ways to get it: {FFMPEG_DOWNLOAD}")
+
+
+def _tool_dirs():
+    """Where package managers put FFmpeg, for apps started before it was installed (their PATH is
+    older) or from Finder (which does not read the shell's PATH)."""
+    if sys.platform == "win32":
+        env = os.environ.get
+        return [os.path.join(env("LOCALAPPDATA", ""), r"Microsoft\WinGet\Links"),
+                os.path.join(env("ProgramFiles", r"C:\Program Files"), r"WinGet\Links"),
+                os.path.join(env("ProgramData", r"C:\ProgramData"), r"chocolatey\bin"),
+                os.path.join(env("USERPROFILE", ""), r"scoop\shims")]
+    if sys.platform == "darwin":
+        return ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"]
+    return ["/usr/local/bin", "/usr/bin", "/snap/bin"]
+
+
 def ffmpeg_path(tool="ffmpeg"):
-    # apps opened from Finder do not get the shell PATH, so look where Homebrew installs too
-    path = shutil.which(tool) or shutil.which(tool, path="/opt/homebrew/bin:/usr/local/bin")
+    path = shutil.which(tool) or shutil.which(tool, path=os.pathsep.join(_tool_dirs()))
     if not path:
-        raise RuntimeError(f"{tool} was not found. Install FFmpeg (https://ffmpeg.org) and add it to PATH "
-                           "to open and export videos.")
+        raise FFmpegMissing()
     return path
+
+
+def has_ffmpeg():
+    try:
+        ffmpeg_path()
+        ffmpeg_path("ffprobe")
+        return True
+    except FFmpegMissing:
+        return False
 
 
 def _url(path):

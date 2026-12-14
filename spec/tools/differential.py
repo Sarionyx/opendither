@@ -129,6 +129,15 @@ def main():
         cases.append({"width": img.shape[1], "height": img.shape[0], "rgba": img.tobytes().hex(),
                       "recipe": random_recipe(r)})
 
+    # every gamma the sliders can set, through error diffusion, which carries the smallest difference
+    # in the gamma table (spec §4 step 4) on to the pixels
+    ramp = np.zeros((3, 256, 4), np.uint8)
+    ramp[..., 0], ramp[..., 1], ramp[..., 2], ramp[..., 3] = np.arange(256), np.arange(256)[::-1], 128, 255
+    for g in range(10, 501):
+        cases.append({"width": 256, "height": 3, "rgba": ramp.tobytes().hex(),
+                      "recipe": {"algorithm": "floyd-steinberg", "colorMode": "rgb", "palette": "ega-16",
+                                 "gamma": g / 100, "brightness": 0.3}})
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "cases.json"
         path.write_text(json.dumps(cases), encoding="utf-8")
@@ -147,7 +156,7 @@ def main():
             for name, g in got.items():
                 print(f"  {name}: {g}")
     errors = sum("error" in g for g in results["python"])
-    print(f"{len(cases)} random cases (seed {a.seed}) through {', '.join(results)}: "
+    print(f"{len(cases)} cases ({a.count} random with seed {a.seed}, 491 gamma values) through {', '.join(results)}: "
           f"{len(cases) - bad} identical, {bad} different, {errors} rejected by every engine")
     return 1 if bad else 0
 
