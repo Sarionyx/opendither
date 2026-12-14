@@ -13,12 +13,12 @@ jobs:
   wheel:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install build && python -m build python --outdir dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wheel
           path: dist/*
@@ -37,8 +37,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Qt runtime libraries
@@ -74,7 +74,7 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/sbom" && "$RUNNER_TEMP/sbom/bin/pip" install -q cyclonedx-bom
           "$RUNNER_TEMP/sbom/bin/cyclonedx-py" environment --of JSON -o OpenDither-Python-apps.cdx.json "$(command -v python)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
           path: |
@@ -89,7 +89,7 @@ jobs:
         shell: bash
         working-directory: rust
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo test --release
       - run: cargo build --release
@@ -107,7 +107,7 @@ jobs:
           # the three programs in one zip, for winget (packaging/winget)
           mkdir zip && cp target/release/OpenDither.exe target/release/opendither-cli.exe target/release/opendither-mcp.exe zip/
           (cd zip && 7z a -tzip ../../OpenDither-Windows.zip OpenDither.exe opendither-cli.exe opendither-mcp.exe)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rust-windows
           path: |
@@ -124,7 +124,7 @@ jobs:
         shell: bash
         working-directory: rust
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update && rustup default stable
       - run: rustup target add x86_64-apple-darwin
       - run: cargo test --release
@@ -168,7 +168,7 @@ jobs:
           ditto -c -k --keepParent $app ../OpenDither-macOS.zip
           cp universal/opendither-cli ../opendither-cli-macOS
           cp universal/opendither-mcp ../opendither-mcp-macOS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rust-macos
           path: |
@@ -184,7 +184,7 @@ jobs:
         shell: bash
         working-directory: rust
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update && rustup default stable
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev
       - run: cargo test --release --workspace
@@ -203,7 +203,7 @@ jobs:
           tar -czf ../OpenDither-Linux.tar.gz OpenDither
           cp target/release/opendither-cli ../opendither-cli-Linux
           cp target/release/opendither-mcp ../opendither-mcp-Linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rust-linux
           path: |
@@ -219,7 +219,7 @@ jobs:
       id-token: write       # build attestations: prove each file was built here, from this tag
       attestations: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Software bill of materials of the source (Rust crates, Python and JavaScript packages)
         uses: anchore/sbom-action@v0
         with:
@@ -228,7 +228,7 @@ jobs:
           output-file: opendither-source.spdx.json
           upload-artifact: false
           upload-release-assets: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: assets
           merge-multiple: true
@@ -236,7 +236,7 @@ jobs:
         run: |
           mv opendither-source.spdx.json assets/
           cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: assets/*
       - name: Release notes from CHANGELOG.md
@@ -260,7 +260,7 @@ jobs:
     env:
       OPENDITHER_RELEASE: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Linux sound library (any desktop has it; the Rust programs link to it)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
