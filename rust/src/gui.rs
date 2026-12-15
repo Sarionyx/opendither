@@ -551,13 +551,19 @@ impl App {
     }
 
     fn detect_layers(&mut self, colors: bool) {
-        let k = self.detect_n.clamp(2, 8);
+        let mut k = self.detect_n.clamp(2, 8);
+        // the detected colors are stored in the layers, so they keep following the same colors in a video (spec §13)
+        let found: Vec<String> = if colors { self.group_swatches(k).into_iter().map(engine::to_hex).collect() } else { Vec::new() };
+        if colors && !found.is_empty() {
+            k = k.min(found.len());
+        }
         self.settings.layers = (0..k).map(|i| Layer {
             select: if colors { Select::Group } else { Select::Luminance },
             min: if colors { 0.0 } else { (256.0 * i as f64 / k as f64).round() },
             max: if colors { 255.0 } else { (256.0 * (i + 1) as f64 / k as f64).round() - 1.0 },
-            groups: k,
+            groups: if found.is_empty() { k } else { found.len() },
             group: i,
+            colors: found.clone(),
             recipe: self.base_style(DETECT_STYLES[i]),
         }).collect();
     }
@@ -573,7 +579,7 @@ impl App {
             }
             if ui.small_button("+ Add").clicked() && self.settings.layers.len() < engine::MAX_LAYERS {
                 let recipe = self.base_style("bayer-8");
-                self.settings.layers.push(Layer { select: Select::Luminance, min: 0.0, max: 127.0, groups: 4, group: 0, recipe });
+                self.settings.layers.push(Layer { select: Select::Luminance, min: 0.0, max: 127.0, groups: 4, group: 0, colors: Vec::new(), recipe });
             }
         });
         if self.settings.layers.is_empty() {
@@ -730,7 +736,7 @@ impl App {
         self.busy = true;
         self.job += 1;
         self.rendered_key = key;
-        let recipe = media::animate(&self.recipe(), &self.anim, self.level, self.frame);
+        let recipe = media::animate(&self.recipe(), &self.anim, self.level, self.frame, self.t0.elapsed().as_secs_f64());
         self.frame += 1;
         let (job, tx, src, ctx) = (self.job, self.tx.clone(), src.clone(), ctx.clone());
         std::thread::spawn(move || {

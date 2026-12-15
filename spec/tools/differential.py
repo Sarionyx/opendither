@@ -2,9 +2,10 @@
 
 The fixed vectors in spec/test-vectors.json cover chosen cases. This covers the rest: a seeded
 generator makes N random images (random size, noise, alpha) with random recipes (any algorithm,
-palette, look, option, layer and pass, and some values of the wrong type), runs them through the JavaScript, Python and Rust engines
-and checks that every output hash is identical. The same seed always gives the same cases, so a
-failure can be replayed.
+palette, look, option, layer, pass and keyframe, and some values of the wrong type) rendered at a
+random time, and random frame sequences with steady and boil (spec §14). It runs them through the
+JavaScript, Python and Rust engines and checks that every output hash, and every normalized frame
+recipe, is identical. The same seed always gives the same cases, so a failure can be replayed.
 
     python spec/tools/differential.py [--seed S] [--count N] [--rust PATH_TO_run_cases]
 
@@ -67,7 +68,43 @@ def random_recipe(r, depth=0):
         rec["layers"] = [random_layer(r) for _ in range(r.randint(1, 3))]
     if depth == 0 and pick(0.12):
         rec["then"] = [random_recipe(r, 1) for _ in range(r.randint(1, 2))]
+    if pick(0.25 if depth == 0 else 0.05):
+        rec["keyframes"] = [random_keyframe(r) for _ in range(r.randint(1, 4))]
+        if pick(0.4):
+            rec["loop"] = pick(0.8) or r.choice(JUNK)
+        if pick(0.05):
+            rec["keyframes"] = r.choice(JUNK)
     return rec
+
+
+EASES = ["linear", "ease-in", "ease-out", "ease-in-out", "step"]
+MOVING = {"strength": (0, 2), "seed": (0, 99), "scale": (1, 8), "brightness": (-100, 100), "contrast": (-100, 100),
+          "saturation": (-100, 100), "gamma": (0.2, 3), "sharpen": (0, 100), "lowpoly": (0, 12)}
+
+
+def random_keyframe(r):
+    """A keyframe (spec §14.1), sometimes with values of the wrong type or out of range."""
+    k = {"time": round(r.uniform(0, 3), 2) if r.random() < 0.9 else r.choice(JUNK + [-2, 9999])}
+    if r.random() < 0.7:
+        k["ease"] = r.choice(EASES) if r.random() < 0.9 else r.choice(JUNK)
+    st = {}
+    for key in r.sample(sorted(MOVING), r.randint(0, 3)):
+        lo, hi = MOVING[key]
+        st[key] = round(r.uniform(lo - 5, hi + 5), 2) if r.random() < 0.9 else r.choice(JUNK)
+    if r.random() < 0.3:
+        st["algorithm"] = r.choice(ALGORITHMS)["id"]
+    if r.random() < 0.2:
+        st["palette"] = r.choice(PALETTES)["id"]
+    if r.random() < 0.2:
+        st["colorMode"] = r.choice(COLOR_MODES)
+    if r.random() < 0.15:
+        st["invert"] = r.choice([True, False] + JUNK[:6])
+    if r.random() < 0.05:
+        st["ascii"] = True
+    if r.random() < 0.05:
+        st["look"] = "newspaper"  # not a keyframe key: dropped
+    k["set"] = st if r.random() < 0.95 else r.choice(JUNK)
+    return k
 
 
 def random_layer(r):
@@ -76,6 +113,9 @@ def random_layer(r):
     if select == "group":
         layer["groups"] = r.randint(2, 6)
         layer["group"] = r.randint(0, layer["groups"] - 1)
+        if r.random() < 0.5:  # fixed group colors (spec §13), sometimes with junk entries
+            layer["colors"] = ["#%06x" % r.randrange(1 << 24) if r.random() < 0.85 else r.choice(JUNK + ["#ABC", " #a1b2c3 "])
+                               for _ in range(r.randint(0, 6))]
     else:
         top = 360 if select == "hue" else 255
         layer["min"], layer["max"] = r.randint(0, top), r.randint(0, top)
@@ -95,19 +135,58 @@ def random_image(r):
     return img
 
 
+def random_sequence(r):
+    """A few frames where only some rectangles change, rendered with steady and boil (spec §14)."""
+    w, h = r.randint(1, 24), r.randint(1, 24)
+    rng = np.random.default_rng(r.randrange(1 << 32))
+    frame = rng.integers(0, 256, (h, w, 4), dtype=np.uint8)
+    frames = []
+    for _ in range(r.randint(2, 6)):
+        frame = frame.copy()
+        x0, y0 = r.randrange(w), r.randrange(h)
+        frame[y0:y0 + r.randint(1, 8), x0:x0 + r.randint(1, 8), :3] += np.uint8(r.randint(0, 40))
+        frames.append(frame.tobytes().hex())
+    return {"width": w, "height": h, "frames": frames, "fps": r.choice([1, 4, 12.5, 30]),
+            "steady": r.choice([0, 0.5, 1, 3, 8, 64, 100, -1]), "boil": r.random() < 0.3, "recipe": random_recipe(r)}
+
+
 def run_python(cases):
     out = []
     for c in cases:
-        img = np.frombuffer(bytes.fromhex(c["rgba"]), np.uint8).reshape(c["height"], c["width"], 4)
         try:
-            res = od.dither(img, c["recipe"])
-            o = {"sha256": hashlib.sha256(res.image.tobytes()).hexdigest()}
-            if res.text is not None:
-                o["text_sha256"] = hashlib.sha256(res.text.encode("utf-8")).hexdigest()
+            if "frames" in c:
+                digest, steady = hashlib.sha256(), od.Steady()
+                for k, fr in enumerate(c["frames"]):
+                    img = np.frombuffer(bytes.fromhex(fr), np.uint8).reshape(c["height"], c["width"], 4)
+                    rec = od.recipe_at(c["recipe"], k / c["fps"])
+                    if c["boil"]:
+                        rec["seed"] += k
+                    res = od.dither(img, rec)
+                    steady.apply(img, res.image, 8 * rec["scale"] if rec["ascii"] else rec["scale"], c["steady"])
+                    digest.update(res.image.tobytes())
+                o = {"sha256": digest.hexdigest()}
+            else:
+                img = np.frombuffer(bytes.fromhex(c["rgba"]), np.uint8).reshape(c["height"], c["width"], 4)
+                rec = od.recipe_at(c["recipe"], c.get("time", 0))
+                res = od.dither(img, rec)
+                o = {"sha256": hashlib.sha256(res.image.tobytes()).hexdigest(), "recipe": rec}
+                if res.text is not None:
+                    o["text_sha256"] = hashlib.sha256(res.text.encode("utf-8")).hexdigest()
         except Exception as e:  # noqa: BLE001 - an error is a result to compare too
             o = {"error": str(e)}
         out.append(o)
     return out
+
+
+def canonical(v):
+    """JSON with integral numbers written alike (1 and 1.0), so engines' normalized recipes compare."""
+    if isinstance(v, dict):
+        return {k: canonical(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [canonical(x) for x in v]
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
 
 
 def run_external(cmd, path):
@@ -126,8 +205,13 @@ def main():
     cases = []
     for _ in range(a.count):
         img = random_image(r)
-        cases.append({"width": img.shape[1], "height": img.shape[0], "rgba": img.tobytes().hex(),
-                      "recipe": random_recipe(r)})
+        case = {"width": img.shape[1], "height": img.shape[0], "rgba": img.tobytes().hex(), "recipe": random_recipe(r)}
+        if "keyframes" in case["recipe"] or r.random() < 0.1:
+            case["time"] = round(r.uniform(-1, 4), 3)
+        cases.append(case)
+    sequences = max(1, a.count // 10)
+    for _ in range(sequences):
+        cases.append(random_sequence(r))
 
     # every gamma the sliders can set, through error diffusion, which carries the smallest difference
     # in the gamma table (spec §4 step 4) on to the pixels
@@ -149,14 +233,15 @@ def main():
     bad = 0
     for i, c in enumerate(cases):
         got = {name: res[i] for name, res in results.items()}
-        if len({json.dumps(g, sort_keys=True) for g in got.values() if "error" not in g}) > 1 or \
+        if len({json.dumps(canonical(g), sort_keys=True) for g in got.values() if "error" not in g}) > 1 or \
                 len({("error" in g) for g in got.values()}) > 1:
             bad += 1
             print(f"case {i} ({c['width']}x{c['height']}): {json.dumps(c['recipe'])}")
             for name, g in got.items():
                 print(f"  {name}: {g}")
     errors = sum("error" in g for g in results["python"])
-    print(f"{len(cases)} cases ({a.count} random with seed {a.seed}, 491 gamma values) through {', '.join(results)}: "
+    print(f"{len(cases)} cases ({a.count} random with seed {a.seed}, {sequences} frame sequences, 491 gamma values) "
+          f"through {', '.join(results)}: "
           f"{len(cases) - bad} identical, {bad} different, {errors} rejected by every engine")
     return 1 if bad else 0
 

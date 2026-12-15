@@ -32,6 +32,88 @@ def test_matches_reference_vectors(case):
     assert text == case.get("text_sha256")
 
 
+def frame_of(img, k):
+    """Sequence frame k: the left half (x < 32) moved right by 2k pixels, wrapping."""
+    f = img.copy()
+    f[:, :32] = np.roll(img[:, :32], 2 * k, axis=1)
+    return f
+
+
+@pytest.mark.parametrize("seq", VECTORS["sequences"], ids=lambda q: json.dumps(q))
+def test_matches_reference_sequences(seq):
+    digest, steady = hashlib.sha256(), od.Steady()
+    for k in range(VECTORS["frames"]):
+        frame = frame_of(IMG, k)
+        r = od.recipe_at(seq["settings"], k / VECTORS["fps"])
+        if seq["anim"].get("boil"):
+            r["seed"] += k
+        res = od.dither(frame, r)
+        if seq["anim"].get("steady"):
+            steady.apply(frame, res.image, 8 * r["scale"] if r["ascii"] else r["scale"], seq["anim"]["steady"])
+        digest.update(res.image.tobytes())
+    assert digest.hexdigest() == seq["sha256"]
+
+
+def test_keyframes_glide_switch_and_loop():
+    r = {"scale": 2, "keyframes": [{"time": 1, "ease": "ease-in-out", "set": {"scale": 6, "brightness": 40}},
+                                   {"time": 1.5, "set": {"algorithm": "bayer-4", "palette": "sunset"}}]}
+    got = [(od.recipe_at(r, t)["scale"], od.recipe_at(r, t)["brightness"], od.recipe_at(r, t)["algorithm"])
+           for t in (0, 0.5, 1, 1.5, 9)]
+    assert got == [(2, 0, "floyd-steinberg"), (4, 20, "floyd-steinberg"), (6, 40, "floyd-steinberg"),
+                   (6, 40, "bayer-4"), (6, 40, "bayer-4")]
+    loop = {"loop": True, "keyframes": [{"time": 0.5, "ease": "ease-out", "set": {"contrast": 60}}]}
+    assert [od.recipe_at(loop, t)["contrast"] for t in (0, 0.25, 0.5, 0.75)] == [0, 45, 0, 45]
+    assert od.recipe_at(r, 1)["keyframes"] == [] and od.dither(IMG[:4, :4], r).settings["scale"] == 2
+
+
+def test_keyframes_are_normalized_and_bounded():
+    n = od.normalize_settings({"keyframes": [{"time": "2", "set": {"scale": "x", "gamma": 9, "invert": "yes", "foo": 1}},
+                                             {"time": -1, "ease": "bounce"}, 5] + [{}] * 100})
+    assert n["keyframes"][0] == {"time": 0, "ease": "linear", "set": {}}
+    assert {"time": 2, "ease": "linear", "set": {"gamma": 5, "invert": True}} in n["keyframes"]
+    assert len(n["keyframes"]) == 63  # the first 64 entries, without the 5
+    assert od.normalize_settings({"then": [{"keyframes": [{"time": 1}], "loop": True}]})["then"][0]["keyframes"] == []
+
+
+def test_layer_colors_fix_the_groups():
+    lay = od.normalize_settings({"layers": [{"select": "group", "colors": ["#F00", " #00ff00 ", "nope", 3], "group": 9}]})["layers"][0]
+    assert lay["colors"] == ["#ff0000", "#00ff00"] and lay["groups"] == 2 and lay["group"] == 1
+    img = np.zeros((2, 2, 4), np.uint8)
+    img[..., 3] = 255
+    img[0, :, 1] = 255  # top row green, bottom row black
+    res = od.dither(img, {"colorMode": "original", "layers": [
+        {"select": "group", "colors": ["#000000", "#00ff00"], "group": 1, "recipe": {"colorMode": "rgb", "palette": ["#ff00ff"]}}]})
+    assert res.image[0, 0, :3].tolist() == [255, 0, 255] and res.image[1, 0, :3].tolist() == [0, 0, 0]
+
+
+def test_steady_holds_still_cells_only():
+    a = np.zeros((4, 4, 4), np.uint8)
+    a[..., 3] = 255
+    b = a.copy()
+    b[0, 0, :3] = 200  # only the top-left 2x2 cell changes
+    st = od.Steady()
+    first = np.full((4, 4, 4), 10, np.uint8)
+    st.apply(a, first, 2, 1)
+    second = np.full((4, 4, 4), 99, np.uint8)
+    st.apply(b, second, 2, 1)
+    assert second[0, 0, 0] == 99 and second[3, 3, 0] == 10 and second[3, 3, 3] == 99
+    assert od.Steady().apply(a, second.copy(), 2, 0)[3, 3, 0] == 10  # off: unchanged
+
+
+def test_svg_and_palette_files():
+    img = np.array([[[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 0, 0]],
+                    [[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]]], np.uint8)
+    assert od.to_svg(img) == (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2" viewBox="0 0 3 2" shape-rendering="crispEdges">\n'
+        '<rect x="0" y="0" width="2" height="2" fill="#ff0000"/>\n<rect x="2" y="1" width="1" height="1" fill="#0000ff"/>\n</svg>\n')
+    assert od.palette_file(["#ff0000", "#012"]) == "GIMP Palette\nName: OpenDither\n#\n255   0   0\t#ff0000\n  0  17  34\t#001122\n"
+    assert od.palette_file(["#ff0000"], "hex") == "ff0000\n"
+    assert od.read_palette_file("GIMP Palette\nName: x\n#\n255   0  0\tRed\n 1 2 300 \n") == ["#ff0000", "#0102ff"]
+    assert od.read_palette_file(";paint\r\nFFAABBCC\r\n#00ff00\nzzz\n") == ["#aabbcc", "#00ff00"]
+    with pytest.raises(ValueError):
+        od.read_palette_file("nothing here")
+
+
 def test_palettes_match_spec():
     spec = json.loads((SPEC / "palettes.json").read_text(encoding="utf-8"))
     assert spec == od.PALETTES

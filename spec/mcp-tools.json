@@ -19,12 +19,12 @@
   {
     "name": "dither_image",
     "title": "Dither an image",
-    "description": "Dither an image file and save the result. Returns the output path, the palette used and a preview so you can see the result. A recipe is a JSON object; every key is optional. Main keys: look (a look id, other keys override it), algorithm (e.g. floyd-steinberg, atkinson, bayer-8, halftone-8, blue-noise, sunburst, pixel-sort-v), palette (a preset id like 1-bit, newsprint, riso, vapor, or a list of hex colors), colorMode (luminance, rgb or original), scale (pixel size 1-64), strength (0-2), brightness, contrast and saturation (-100 to 100), gamma (0.1-5), sharpen (0-100), invert, adaptive (build an N-color palette from the image), ascii (true for ASCII art), chars (the ASCII characters to use, for the darkest areas first, e.g. ' .:-=+*#%@'), lowpoly (triangle size, experimental), seed, then (a list of recipes applied after) and layers (a list of {select: luminance|edge|hue|group, min, max, groups, group, recipe} that restyle part of the image). Call list_styles for every id.",
+    "description": "Dither an image file and save the result. Returns the output path, the palette used and a preview so you can see the result. A recipe is a JSON object; every key is optional. Main keys: look (a look id, other keys override it), algorithm (e.g. floyd-steinberg, atkinson, bayer-8, halftone-8, blue-noise, sunburst, pixel-sort-v), palette (a preset id like 1-bit, newsprint, riso, vapor, or a list of hex colors), colorMode (luminance, rgb or original), scale (pixel size 1-64), strength (0-2), brightness, contrast and saturation (-100 to 100), gamma (0.1-5), sharpen (0-100), invert, adaptive (build an N-color palette from the image), ascii (true for ASCII art), chars (the ASCII characters to use, for the darkest areas first, e.g. ' .:-=+*#%@'), lowpoly (triangle size, experimental), seed, then (a list of recipes applied after) and layers (a list of {select: luminance|edge|hue|group, min, max, groups, group, colors, recipe} that restyle part of the image; colors fixes a group layer's colors, e.g. from detect_colors, so it follows them through a video) and keyframes (a list of {time in seconds, ease: linear|ease-in|ease-out|ease-in-out|step, set: {key: value}} that move scale, strength, brightness, contrast, saturation, gamma, sharpen, lowpoly or seed over time, or switch algorithm, palette, colorMode, invert, ascii or chars, in videos; loop: true repeats them). Call list_styles for every id.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "input": { "type": "string", "description": "Path of the image to dither (PNG, JPEG, WebP, GIF, BMP or TIFF)." },
-        "output": { "type": "string", "description": "Where to save: .png, .jpg, .webp, .gif or .bmp, or .txt for the ASCII text of an ascii recipe. Default: the input's name plus -dithered.png, in the same folder." },
+        "output": { "type": "string", "description": "Where to save: .png, .jpg, .webp, .gif or .bmp, .svg for a vector image (one rectangle per area of one color), or .txt for the ASCII text of an ascii recipe. Default: the input's name plus -dithered.png, in the same folder." },
         "recipe": { "type": "object", "description": "The settings, as described above. Default: Floyd-Steinberg in black and white." },
         "export_scale": { "type": "integer", "minimum": 1, "maximum": 16, "description": "Enlarge the saved image this many times, keeping pixels sharp. Default 1." },
         "overwrite": { "type": "boolean", "description": "Replace the output file if it exists. Default false." },
@@ -44,16 +44,17 @@
       "properties": {
         "input": { "type": "string", "description": "Path of the video (.mp4, .mov, .m4v, .webm, .mkv or .avi)." },
         "output": { "type": "string", "description": "Where to save: .mp4, .webm or .gif. Default: the input's name plus -dithered.mp4, in the same folder." },
-        "recipe": { "type": "object", "description": "The settings, as for dither_image." },
+        "recipe": { "type": "object", "description": "The settings, as for dither_image. Its keyframes follow the video's time." },
         "animation": {
           "type": "object",
-          "description": "Optional. Moves one setting over time.",
+          "description": "Optional. Moves one setting with the sound or a beat, and keeps dots still.",
           "properties": {
             "source": { "type": "string", "enum": ["off", "media", "pulse"], "description": "media: the video's sound. pulse: a beat at bpm. Default off." },
             "target": { "type": "string", "enum": ["scale", "strength", "brightness", "contrast", "gamma", "lowpoly", "seed", "invert"], "description": "The setting that moves. Default scale." },
             "amount": { "type": "number", "minimum": 0, "maximum": 1, "description": "How far it moves. Default 0.6." },
             "bpm": { "type": "number", "minimum": 20, "maximum": 300, "description": "Tempo for pulse. Default 120." },
-            "boil": { "type": "boolean", "description": "New noise every frame. Default false." }
+            "boil": { "type": "boolean", "description": "New noise every frame. Default false." },
+            "steady": { "type": "number", "minimum": 0, "maximum": 64, "description": "Keep the dots still where the picture does not change, so error diffusion and noise stop crawling over still areas: how much change per channel is ignored, e.g. 4. Default 0 (off)." }
           },
           "additionalProperties": false
         },

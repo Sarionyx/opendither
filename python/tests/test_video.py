@@ -10,13 +10,36 @@ from opendither import video as V
 
 def test_animate_moves_the_target_and_boils_the_seed():
     base = {"algorithm": "bayer-4", "scale": 2, "seed": 5}
-    assert V.animate(base, None, 1.0, 3) is base
+    assert V.animate(base, None, 1.0, 3) == V.normalize_settings(base)
     r = V.animate(base, {"source": "pulse", "target": "scale", "amount": 1.0, "boil": True}, 1.0, 3)
     assert r["scale"] == 2 + 15 and r["seed"] == 8
     r = V.animate(base, {"source": "mic", "target": "lowpoly", "amount": 0.5}, 0.02, 0)
     assert r["lowpoly"] == 0  # below 2 means off
     r = V.animate(base, {"source": "mic", "target": "invert", "amount": 1.0}, 0.9, 0)
     assert r["invert"] is True
+
+
+def test_keyframes_come_first_and_still_animations_have_their_frames():
+    k = {"scale": 2, "keyframes": [{"time": 2, "set": {"scale": 10}}]}
+    assert V.animate(k, None, 0.0, 0, 1.0)["scale"] == 6
+    assert V.animate(k, {"source": "pulse", "target": "scale", "amount": 1.0}, 1.0, 0, 1.0)["scale"] == 6 + 15
+    assert V.animation_times(k, 2) == [0, 0.5, 1, 1.5, 2]
+    assert V.animation_times({"loop": True, "keyframes": [{"time": 1}]}, 2) == [0, 0.5]
+    assert V.animation_times({}, 25) == [0] and len(V.animation_times({}, 10, duration=1.5)) == 16
+    assert V.moves(k) and not V.moves({}) and V.moves({}, {"boil": True})
+
+
+def test_animator_keeps_still_parts_steady():
+    img = np.zeros((8, 8, 4), np.uint8)
+    img[..., 3] = 255
+    img[..., :3] = 128
+    an = V.Animator({"algorithm": "random"}, {"boil": True, "steady": 2})
+    first = an.render(img, 0).image.copy()
+    moved = img.copy()
+    moved[:2, :2, :3] = 0
+    second = an.render(moved, 0.1).image
+    assert (second[4:, 4:] == first[4:, 4:]).all()   # nothing changed there: held despite boil
+    assert (second[:2, :2, :3] == 0).all()           # the dark corner is the new frame's
 
 
 def test_pulse_and_smoothing():

@@ -24,7 +24,7 @@ TOOLS = MCP_TOOLS
 VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 INSTRUCTIONS = ("OpenDither dithers images and videos on this computer. Call list_styles to see the algorithms, "
                 "looks and palettes, then dither_image with a recipe. dither_image returns a preview of the result.")
-IMAGE_OUT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".txt"}
+IMAGE_OUT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".txt"}
 VIDEO_OUT = {".mp4", ".webm", ".gif", ".mov", ".mkv"}
 PREVIEW_MAX = 768
 
@@ -157,6 +157,7 @@ def dither_video(args):
     anim["amount"] = _arg(anim_in, "amount", "number", 0.6, 0, 1)
     anim["bpm"] = _arg(anim_in, "bpm", "number", 120, 20, 300)
     anim["boil"] = _arg(anim_in, "boil", "boolean", False)
+    anim["steady"] = _arg(anim_in, "steady", "number", 0, 0, 64)
     if anim["source"] not in ("off", "media", "pulse"):
         raise ToolError("animation.source must be off, media or pulse")
     if anim["target"] not in TARGETS:

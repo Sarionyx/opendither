@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .core import dither, normalize_settings
+from .core import Steady, dither, normalize_settings, recipe_at
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
 LIVE_MAX = 960  # long side of live frames in the apps
@@ -39,7 +39,7 @@ TARGETS = {
     "invert": ("Flash (invert)", lambda v, L: (not v) if L > 0.5 else v),
 }
 SOURCES = {"off": "Off", "mic": "Microphone", "media": "Video sound", "pulse": "Pulse (BPM)"}
-DEFAULT_ANIM = {"source": "off", "target": "scale", "amount": 0.6, "bpm": 120, "boil": False}
+DEFAULT_ANIM = {"source": "off", "target": "scale", "amount": 0.6, "bpm": 120, "boil": False, "steady": 0}
 
 
 def pulse(t, bpm):
@@ -59,17 +59,60 @@ def rms_level(samples):
     return min(1.0, float(np.sqrt(np.mean(np.square(samples, dtype=np.float64)))) * 4)
 
 
-def animate(recipe, anim, level, frame):
-    """The recipe for one frame: `level` (0-1) moves the target, boil changes the seed every frame."""
-    if not anim or (anim.get("source", "off") == "off" and not anim.get("boil")):
-        return recipe
-    r = normalize_settings(recipe)
+def animate(recipe, anim, level, frame, t=0.0):
+    """The recipe for frame `frame` at `t` seconds (spec §14): the keyframes at `t`, then `level` (0-1)
+    moves the target, then boil changes the seed."""
+    r = recipe_at(recipe, t)
+    anim = anim or {}
     target = anim.get("target", "scale")
     if anim.get("source", "off") != "off" and target in TARGETS:
         r[target] = TARGETS[target][1](r[target], level * float(anim.get("amount", 0.6)))
     if anim.get("boil"):
         r["seed"] = int(r["seed"]) + frame
     return r
+
+
+def steady_cell(recipe):
+    """The cell size of steady frames for this frame recipe (spec §14.3)."""
+    r = normalize_settings(recipe)
+    return 8 * r["scale"] if r["ascii"] else r["scale"]
+
+
+def moves(recipe, anim=None):
+    """Whether the recipe or the animation settings change over time."""
+    anim = anim or {}
+    return bool(normalize_settings(recipe)["keyframes"]) or anim.get("source", "off") != "off" or bool(anim.get("boil"))
+
+
+def animation_times(recipe, fps, duration=None):
+    """Frame times of an animation made from a still image: `duration` seconds (default: up to the
+    last keyframe) at `fps`. Without loop the last keyframe gets its own frame."""
+    r = normalize_settings(recipe)
+    d = r["keyframes"][-1]["time"] if duration is None and r["keyframes"] else (duration or 0.0)
+    n = max(1, _round(d * fps) + (0 if r["loop"] else 1))
+    return [i / fps for i in range(n)]
+
+
+class Animator:
+    """Renders the frames of an animation in order: keyframes, sound or beat, boil, then steady (spec §14)."""
+
+    def __init__(self, recipe, anim=None, levels=None):
+        self.recipe, self.anim, self.levels = recipe, anim or {}, levels
+        self.steady, self.n = Steady(), 0
+
+    def render(self, image, t):
+        source = self.anim.get("source", "off")
+        if source == "pulse":
+            level = pulse(t, float(self.anim.get("bpm", 120)))
+        elif source == "media" and self.levels is not None and len(self.levels):
+            level = float(self.levels[min(self.n, len(self.levels) - 1)])
+        else:
+            level = 0.0
+        rec = animate(self.recipe, self.anim, level, self.n, t)
+        res = dither(image, rec)
+        self.steady.apply(image, res.image, steady_cell(rec), self.anim.get("steady", 0))
+        self.n += 1
+        return res
 
 # ------------------------------------------------------------------ ffmpeg
 
@@ -154,6 +197,24 @@ def probe(path):
     duration = float(info.get("format", {}).get("duration") or v.get("duration") or 0)
     has_audio = any(s.get("codec_type") == "audio" for s in info.get("streams", []))
     return {"width": w, "height": h, "fps": min(max(fps, 1.0), 120.0), "duration": duration, "audio": has_audio}
+
+
+def render_still(image, dst, recipe, anim=None, fps=25.0, duration=None, export_scale=1):
+    """An animation of a still image into a video file (spec §14). Returns the number of frames."""
+    from .core import _to_rgba
+    src = _to_rgba(image)
+    h, w = src.shape[:2]
+    enc = Encoder(dst, w, h, fps, scale=export_scale)
+    animator = Animator(recipe, anim)
+    try:
+        times = animation_times(recipe, fps, duration)
+        for t in times:
+            enc.write(animator.render(src, t).image)
+    except BaseException:
+        enc.abort()
+        raise
+    enc.close()
+    return len(times)
 
 
 def fit_size(w, h, max_side):
@@ -254,6 +315,7 @@ def render_video(src, dst, recipe, anim=None, max_side=0, export_scale=1, progre
     levels = audio_levels(src, fps) if source == "media" and info["audio"] else None
     keep_audio = info["audio"] and Path(dst).suffix.lower() != ".gif"
     enc = Encoder(dst, w, h, fps, audio_from=src if keep_audio else None, scale=export_scale)
+    animator = Animator(recipe, anim, levels)
     n = 0
     try:
         for frame in read_frames(src, w, h, fps):
@@ -261,13 +323,7 @@ def render_video(src, dst, recipe, anim=None, max_side=0, export_scale=1, progre
                 enc.abort()
                 Path(dst).unlink(missing_ok=True)
                 return n
-            if source == "pulse":
-                level = pulse(n / fps, float(anim.get("bpm", 120)))
-            elif levels is not None and len(levels):
-                level = float(levels[min(n, len(levels) - 1)])
-            else:
-                level = 0.0
-            enc.write(dither(frame, animate(recipe, anim, level, n)).image)
+            enc.write(animator.render(frame, n / fps).image)
             n += 1
             if progress:
                 progress(n, max(total, n))

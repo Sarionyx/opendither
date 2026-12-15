@@ -17,7 +17,7 @@ A recipe is a JSON object. Missing keys take the default.
 | `algorithm`   | string                   | `"floyd-steinberg"` | see §6 |
 | `strength`    | number                   | `1`                 | 0 – 2. Error-diffusion amount, or pattern spread for ordered/noise |
 | `serpentine`  | boolean                  | `true`              | error diffusion only |
-| `seed`        | integer                  | `1`                 | `random` only |
+| `seed`        | integer                  | `1`                 | -2⁵³ – 2⁵³ (9007199254740992). Noise, glitch and low-poly |
 | `scale`       | integer                  | `1`                 | 1 – 64. Pixel size |
 | `brightness`  | number                   | `0`                 | -100 – 100 |
 | `contrast`    | number                   | `0`                 | -100 – 100 |
@@ -33,6 +33,8 @@ A recipe is a JSON object. Missing keys take the default.
 | `lowpoly`     | integer                  | `0`                 | 0 = off, 2 – 64 = triangle size in working pixels (§12, experimental) |
 | `then`        | array of recipes         | `[]`                | further passes, each applied to the previous output (§11) |
 | `layers`      | array of layers          | `[]`                | regions of the image restyled with their own recipe (§13) |
+| `keyframes`   | array of keyframes       | `[]`                | values that change over time, for videos and animations (§14.1) |
+| `loop`        | boolean                  | `false`             | repeat the keyframes (§14.1) |
 
 `look` (optional): the id of an entry in `spec/looks.json`. Its `recipe` is applied first and every
 other key in the recipe overrides it.
@@ -44,12 +46,13 @@ of the wrong type the same way. "Spaces" below means leading and trailing spaces
   JSON number; `true` / `false` as 1 / 0; or a string that, without its spaces, is a decimal number
   `[+-]D[.D][(e|E)[+-]D]` or `[+-].D[(e|E)[+-]D]` (D: one or more of `0`–`9`). Anything else — null,
   a list, an object, any other string — or a value that is not finite means the default.
-- **Booleans** (`serpentine`, `invert`, `ascii`): `true` / `false`; a number (0 is false); or a
+- **Booleans** (`serpentine`, `invert`, `ascii`, `loop`): `true` / `false`; a number (0 is false); or a
   string, false when, without its spaces and in ASCII lower case, it is `false`, `0`, `off`, `no` or
   empty, and true otherwise. Null, a list or an object means the default.
-- **Strings** (`algorithm`, `colorMode`, `chars`, `look`, a layer's `select`): any other type, or an
+- **Strings** (`algorithm`, `colorMode`, `chars`, `look`, a layer's `select`, a keyframe's `ease`): any other type, or an
   unknown value, means the default.
-- **Lists** (`then`, `layers`): any other type means `[]`; entries that are not objects are dropped.
+- **Lists** (`then`, `layers`, `keyframes`): any other type means `[]`; entries that are not objects
+  are dropped. (A layer's `colors` is a list of colors, read as §13 says.)
 
 Numbers outside their range are clamped. `scale`, `seed`, `adaptive` and `lowpoly` are truncated to
 integers (`adaptive` and `lowpoly` of 1 count as 0). `chars` keeps only characters with codes 32 – 126,
@@ -411,9 +414,16 @@ A layer restyles part of the image with its own recipe. Each entry is an object:
 | `max`    | 255 (hue 360) | upper bound |
 | `groups` | 4             | `group` only: number of color groups to detect, 2 – 16 |
 | `group`  | 0             | `group` only: which group, 0 – `groups-1` |
+| `colors` | `[]`          | `group` only: fixed group colors, so the groups stay the same in every frame of a video |
 | `recipe` | `{}`          | the layer's recipe (normalized on its own; its `layers` and `then` are ignored) |
 
 Only the first 8 layers are used; entries that are not objects are skipped.
+
+`colors` keeps, in order, its first 16 entries that are valid colors (a `"#rrggbb"` or `"#rgb"`
+string, §1 `palette`), written as lower-case `"#rrggbb"`; anything else is dropped, and a value that is
+not a list means `[]`. When `colors` is not empty, `groups` becomes its length and `group` is clamped
+again to `0 – groups-1`. Apps that detect groups store the detected colors here, so a layer keeps
+following the same colors as they move through a video.
 
 1. The base output `R` is one pass of the recipe itself (§2–§10). Then for each layer in order:
 2. Run one pass of the layer's recipe on the **source** image → `O`. Let `S = 8 * scale` if the layer
@@ -428,18 +438,75 @@ Only the first 8 layers are used; entries that are not objects are skipped.
    - `hue`: `mx`, `mn` the largest and smallest of `r, g, b`, `d = mx - mn`. If `d < 8` the cell is
      never selected. Otherwise `h = (g - b) / d` (plus 6 if negative) when `mx = r`, else
      `h = (b - r) / d + 2` when `mx = g`, else `h = (r - g) / d + 4`; `v = 60 * h`.
-   - `group`: the groups are the median cut (§5) of the source at scale 1 with `groups` boxes. The
-     cell is selected when its nearest group color (§6, RGB) has index `group`.
+   - `group`: the groups are the layer's `colors` if it has any, otherwise the median cut (§5) of the
+     source at scale 1 with `groups` boxes. The cell is selected when its nearest group color (§6, RGB)
+     has index `group`.
 4. Every output pixel `(x, y)` whose cell `(floor(x / S), floor(y / S))` is selected takes the RGB of
    `O` at `(x, y)`; alpha stays the source alpha.
 
 After the layers, `then` (§11) runs on the composite. The reported palette and text are the base
 pass's.
 
-## 14. Animation (apps and CLI)
+## 14. Animation
 
-Animation is not part of a recipe: it is a separate setting the apps and the CLI use to change the
-recipe for each frame of a video, the camera, or a still image that is redrawn over time.
+A recipe can change over time in two ways. **Keyframes** are part of the recipe, so an animated look
+travels with it like any other recipe. The **animation settings** (sound, beat, boil, steady) are
+chosen in the apps and the CLI for one render.
+
+Every frame has a time `t` in seconds: `i / fps` for frame `i` of a video; the sum of the earlier
+frames' delays for an animated GIF; and the time since playback started for the camera or a still
+image redrawn live. A still image exported as an animation of `D` seconds (by default the last
+keyframe's time) at `fps` frames per second has `n = round(D * fps)` frames if the recipe loops, else
+`n + 1` (at least 1), at `t = i / fps`. A frame's recipe is
+built in this order: keyframes at `t` (§14.1), then the sound or beat (§14.2), then boil. After the
+frame is rendered, steady frames may keep parts of the previous output (§14.3).
+
+### 14.1 Keyframes (`keyframes`, `loop`)
+
+`keyframes` is a list of objects; only its first 64 entries are used, and entries that are not
+objects are skipped. Each keyframe has:
+
+| key    | default    | meaning |
+|--------|------------|---------|
+| `time` | 0          | seconds, 0 – 3600 |
+| `ease` | `"linear"` | how the values move towards this keyframe: `"linear"`, `"ease-in"`, `"ease-out"`, `"ease-in-out"` or `"step"` |
+| `set`  | `{}`       | the recipe values at this time |
+
+In `set`, only these keys are kept, and other keys are dropped:
+
+- **Moving keys**, which glide from one keyframe to the next: `strength`, `seed`, `scale`,
+  `brightness`, `contrast`, `saturation`, `gamma`, `sharpen`, `lowpoly`. A value is read as a number
+  (§1); if it can't be, the key is dropped. It is then clamped to the key's range (§1), without
+  truncating it to an integer.
+- **Switching keys**, which change at the keyframe's time: `algorithm`, `colorMode`, `palette`,
+  `invert`, `ascii`, `chars`, `serpentine`. A value is read the way a recipe reads it (§1): the kept
+  value is that key of the normalized recipe `{key: value}`.
+
+A `set` that is not an object means `{}`. The normalized keyframes are sorted by `time`, stably (equal
+times keep their list order), and the normalized recipe shows them with `time`, `ease` and `set` (its
+keys in the order of the two lists above). Keyframes apply only to the top-level recipe: inside `then`
+and layer recipes, `keyframes` is `[]` and `loop` is false.
+
+**The recipe at time `t`.** Let `N` be the normalized recipe. If it has no keyframes, the recipe is `N`.
+Otherwise:
+
+1. Let `t = max(t, 0)` and `T` the time of the last keyframe. If `loop` and `T > 0`,
+   `t = t - T * floor(t / T)`.
+2. For every key `k` set by at least one keyframe, its points are `(0, N[k])` followed by
+   `(time, value, ease)` of each keyframe that sets `k`, in order. Let `i` be the last point with
+   `time ≤ t`.
+   - A switching key takes point `i`'s value.
+   - A moving key takes point `i`'s value `a` if `i` is the last point. Otherwise, with the next point
+     `(tj, b, ease)`, `p = (t - ti) / (tj - ti)` and `v = a + (b - a) * e`, where `e` is, by the next
+     point's `ease`: `linear` `p`; `ease-in` `p * p`; `ease-out` `p * (2 - p)`; `ease-in-out`
+     `2 * p * p` if `p < 0.5`, else `1 - 2 * (1 - p) * (1 - p)`; `step` `0`.
+3. Normalize `N` with those values, `keyframes: []` and `loop: false` (§1, which truncates and clamps
+   them).
+
+Rendering a recipe (`dither`, §2) always renders its recipe at time 0. A recipe without keyframes is
+rendered as it is.
+
+### 14.2 Sound, beat and boil
 
 | key      | default   | meaning |
 |----------|-----------|---------|
@@ -459,10 +526,9 @@ recipe for each frame of a video, the camera, or a still image that is redrawn o
   `floor((i+1)·8000/fps)`, and those levels are smoothed in order.
 - `pulse`: at time `t` seconds, `exp(−5 · frac(t · bpm / 60))`.
 
-**Frame recipe.** If `source` is `"off"` and `boil` is false, the recipe is used as is. Otherwise:
+**Frame recipe.** Start from the recipe at time `t` (§14.1). Then:
 
-1. Normalize the recipe (§1).
-2. If `source` is not `"off"`, let `L = ℓ · amount`, and move the target's value `v`
+1. If `source` is not `"off"`, let `L = ℓ · amount`, and move the target's value `v`
    (`round(x) = floor(x + 0.5)`):
 
 | target       | new value |
@@ -476,6 +542,65 @@ recipe for each frame of a video, the camera, or a still image that is redrawn o
 | `seed`       | `v + round(1000·L)` |
 | `invert`     | `not v` if `L > 0.5`, else `v` |
 
-3. With `boil`, `seed = seed + frame`, where `frame` counts from 0.
+2. With `boil`, `seed = seed + frame`, where `frame` counts from 0.
 
 The result is rendered like any recipe, so normalization clamps it again (§1).
+
+### 14.3 Steady frames (`steady`)
+
+Error diffusion and noise make the dots of a video crawl even where nothing moves. With the animation
+setting `steady` (a number, 0 – 64, default 0 = off), parts of the picture that did not change keep the
+previous frame's output.
+
+The picture is divided into cells of `S × S` pixels, where `S = 8 * scale` if the frame recipe has
+`ascii`, else its `scale` (cells at the right and bottom edges may be smaller). For each cell, `sum`
+is the sum of the source frame's integer values per channel (R, G, B) over its `n` pixels.
+
+- On the first frame, or when the frame size or `S` changes, the output is the frame's own, and every
+  cell's **reference** becomes its `sum`.
+- Otherwise a cell is **held** when `|sum - reference| ≤ steady * n` for all three channels: its
+  pixels take the RGB of the previous output, and its reference does not change. Any other cell takes
+  the new frame's pixels, and its reference becomes its `sum`. Alpha is always the new frame's.
+- The result is the previous output for the next frame.
+
+## 15. Files
+
+### 15.1 SVG
+
+An image becomes SVG with one rectangle per area of identical color, which keeps dithered pictures
+sharp at any size.
+
+1. A pixel is **opaque** when its alpha is at least 128; other pixels are left out.
+2. For each row `y` from the top, the row's **runs** are its longest stretches of opaque pixels with
+   identical RGB, from left to right.
+3. A run that has the same `x`, width and color as a rectangle whose last row is `y - 1` extends that
+   rectangle down by one row. Any other run starts a new rectangle of height 1.
+4. The file is the following lines, each ending with `\n`, with the rectangles sorted by their top row,
+   then their left column (`W`, `H`: the image size; numbers as decimal integers; colors as lower-case
+   `#rrggbb`):
+
+```
+<svg xmlns="http://www.w3.org/2000/svg" width="W" height="H" viewBox="0 0 W H" shape-rendering="crispEdges">
+<rect x="X" y="Y" width="RW" height="RH" fill="#rrggbb"/>
+</svg>
+```
+
+### 15.2 Palette files
+
+Two text formats, encoded as ASCII with `\n` line ends:
+
+- **GIMP** (`.gpl`): the lines `GIMP Palette`, `Name: OpenDither` and `#`, then one line per color:
+  the red, green and blue values, each right-aligned in 3 characters and separated by a space, then a
+  tab and the color as lower-case `#rrggbb`.
+- **Hex** (`.hex`, the Lospec format): one line per color, its lower-case `rrggbb`.
+
+Reading a palette file (any extension) gives at most 256 colors (later ones are ignored). Lines are
+split at `\n`, and each line is trimmed of spaces (§1).
+
+- If the first line that isn't empty is `GIMP Palette`, every later line that starts with three
+  numbers made of digits, separated by spaces or tabs, is a color; each number is clamped to 255.
+- Otherwise, each line that isn't empty and doesn't start with `;` is read without a leading `#`:
+  6 hex digits are a color, 8 hex digits (paint.net's `AARRGGBB`) are a color made of the last 6;
+  other lines are ignored.
+
+A file with no colors is an error.

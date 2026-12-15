@@ -84,8 +84,55 @@ CASES.push(
     { select: 'group', groups: 3, group: 0, recipe: { algorithm: 'sunburst', palette: 'sunset' } },
     { select: 'group', groups: 3, group: 2, recipe: { ascii: true, palette: 'amber' } },
     { select: 'group', groups: 5, group: 4, recipe: { look: 'newspaper' } }],
-    then: [{ algorithm: 'bayer-2', colorMode: 'rgb', palette: 'ega-16' }] }
+    then: [{ algorithm: 'bayer-2', colorMode: 'rgb', palette: 'ega-16' }] },
+  // v0.5.0: fixed group colors, keyframes (rendered at time 0)
+  { colorMode: 'original', scale: 2, layers: [
+    { select: 'group', colors: ['#ff0000', ' #0F0 ', 'nope', 7, '#123456'], group: 1, recipe: { algorithm: 'bayer-4', palette: 'phosphor' } },
+    { select: 'group', colors: ['#000', '#fff'], group: 5, recipe: { ascii: true, palette: 'amber' } }] },
+  { algorithm: 'atkinson', keyframes: [{ time: 0, set: { scale: 3, contrast: 40, palette: 'sunset', colorMode: 'rgb' } },
+    { time: 2, set: { scale: 9 } }] }
 );
+
+// Sequences (spec §14): frame k of the test image has its left half (x < 32) moved right by 2k
+// pixels, wrapping: pixel (x, y) takes ((x - 2k) mod 32, y). Each frame renders the recipe at
+// t = k / fps, adds k to the seed with boil, then applies steady. Hash = sha256 of all frames' RGBA.
+const SEQUENCES = [
+  { settings: { scale: 2, keyframes: [{ time: 1, ease: 'ease-in-out', set: { scale: 6, brightness: 40 } },
+    { time: 1.5, set: { algorithm: 'bayer-4', palette: 'sunset' } }] }, anim: {} },
+  { settings: { colorMode: 'rgb', palette: 'ega-16', loop: true, keyframes: [
+    { time: 0.5, ease: 'ease-out', set: { contrast: 60, gamma: 2 } }, { time: 1, ease: 'step', set: { contrast: -20 } }] }, anim: {} },
+  { settings: { colorMode: 'original', keyframes: [{ time: 2, ease: 'ease-in', set: { lowpoly: 12, seed: 50, saturation: 80 } }] }, anim: {} },
+  { settings: { algorithm: 'atkinson', colorMode: 'rgb', palette: 'vapor' }, anim: { steady: 4 } },
+  { settings: { algorithm: 'random', scale: 2 }, anim: { boil: true, steady: 2 } },
+  { settings: { ascii: true, colorMode: 'original' }, anim: { steady: 8 } },
+  { settings: { colorMode: 'original', layers: [{ select: 'group', colors: ['#ff0000', '#00ff00', '#0000ff'], group: 1,
+    recipe: { algorithm: 'bayer-4', palette: 'phosphor' } }], keyframes: [{ time: 1, set: { scale: 4 } }] }, anim: { steady: 1 } }
+];
+const FRAMES = 8, FPS = 4;
+
+function frameOf(img, k) {
+  const { width: w, height: h } = img, data = new Uint8ClampedArray(img.data);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < 32; x++) {
+      const sx = (((x - 2 * k) % 32) + 32) % 32, i = (y * w + x) * 4, j = (y * w + sx) * 4;
+      for (let c = 0; c < 4; c++) data[i + c] = img.data[j + c];
+    }
+  }
+  return { data, width: w, height: h };
+}
+
+function runSequence(img, seq) {
+  const hash = crypto.createHash('sha256');
+  let state = null;
+  for (let k = 0; k < FRAMES; k++) {
+    const frame = frameOf(img, k), r = OD.recipeAt(seq.settings, k / FPS);
+    if (seq.anim.boil) r.seed += k;
+    const res = OD.dither(frame, r);
+    if (seq.anim.steady) state = OD.steady(state, frame, res, r.ascii ? 8 * r.scale : r.scale, seq.anim.steady);
+    hash.update(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength));
+  }
+  return hash.digest('hex');
+}
 
 function sha(res) {
   return crypto.createHash('sha256').update(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength)).digest('hex');
@@ -105,7 +152,12 @@ if (process.argv.includes('--write')) {
     description: 'Reference outputs. Image: 64x48 RGBA, r=floor(x*255/63), g=floor(y*255/47), b=(x*x+3*x*y)%256, a=255-((x*y)%64). Hash = sha256 of output RGBA bytes.',
     width: 64,
     height: 48,
-    cases: run()
+    cases: run(),
+    sequences_description: 'Frame k (0-' + (FRAMES - 1) + ') at ' + FPS + ' fps: the left half (x < 32) of the image moved right by 2k pixels, wrapping. ' +
+      'Each frame: recipe at t = k / fps (spec 14.1), seed + k with boil, steady (14.3). Hash = sha256 of every frame\'s RGBA, in order.',
+    frames: FRAMES,
+    fps: FPS,
+    sequences: SEQUENCES.map((seq) => Object.assign({}, seq, { sha256: runSequence(testImage(64, 48), seq) }))
   };
   fs.writeFileSync(VECTORS, JSON.stringify(out, null, 2) + '\n');
   console.log(`wrote ${out.cases.length} vectors to ${VECTORS}`);
@@ -118,6 +170,10 @@ if (process.argv.includes('--write')) {
     const text = res.text === null ? undefined : crypto.createHash('sha256').update(res.text, 'utf8').digest('hex');
     if (sha(res) !== c.sha256 || text !== c.text_sha256) { fail++; console.log('FAIL', JSON.stringify(c.settings)); }
   }
-  console.log(`${ref.cases.length - fail}/${ref.cases.length} vectors match`);
+  for (const q of ref.sequences) {
+    if (runSequence(img, q) !== q.sha256) { fail++; console.log('FAIL sequence', JSON.stringify(q)); }
+  }
+  const total = ref.cases.length + ref.sequences.length;
+  console.log(`${total - fail}/${total} vectors match (${ref.sequences.length} sequences)`);
   process.exit(fail ? 1 : 0);
 }

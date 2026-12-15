@@ -162,6 +162,125 @@ pub struct Settings {
     pub lowpoly: usize,
     pub then: Vec<Settings>,
     pub layers: Vec<Layer>,
+    /// spec §14.1, sorted by time
+    pub keyframes: Vec<Keyframe>,
+    /// `loop`: repeat the keyframes
+    pub looped: bool,
+}
+
+/// A keyframe (spec §14.1): the recipe values `set` at `time` seconds.
+#[derive(Clone, Debug)]
+pub struct Keyframe {
+    pub time: f64,
+    pub ease: String,
+    /// normalized values of the moving and switching keys it sets
+    pub set: Map<String, Value>,
+}
+
+pub const MAX_KEYFRAMES: usize = 64;
+/// 2^53: every engine stores it exactly
+const MAX_SEED: f64 = 9007199254740992.0;
+pub const MOVING: [&str; 9] = ["strength", "seed", "scale", "brightness", "contrast", "saturation", "gamma", "sharpen", "lowpoly"];
+pub const SWITCHING: [&str; 7] = ["algorithm", "colorMode", "palette", "invert", "ascii", "chars", "serpentine"];
+pub const EASES: [&str; 5] = ["linear", "ease-in", "ease-out", "ease-in-out", "step"];
+
+fn range_of(key: &str) -> Option<(f64, f64)> {
+    Some(match key {
+        "seed" => (-MAX_SEED, MAX_SEED),
+        "strength" => (0.0, 2.0),
+        "scale" => (1.0, 64.0),
+        "brightness" | "contrast" | "saturation" => (-100.0, 100.0),
+        "gamma" => (0.1, 5.0),
+        "sharpen" => (0.0, 100.0),
+        "lowpoly" => (0.0, 64.0),
+        _ => return None,
+    })
+}
+
+/// A number as JSON, written as an integer when it is one (like the other engines).
+fn jnum(x: f64) -> Value {
+    if x.fract() == 0.0 && x.abs() < 1e15 { json!(x as i64) } else { json!(x) }
+}
+
+fn normalize_keyframe(v: &Value) -> Keyframe {
+    let empty = Map::new();
+    let set = v.get("set").and_then(Value::as_object).unwrap_or(&empty);
+    let mut o = Map::new();
+    for key in MOVING {
+        if let Some(x) = set.get(key) {
+            let n = num(Some(x), f64::NAN);
+            if !n.is_nan() {
+                o.insert(key.into(), jnum(range_of(key).map_or(n, |(lo, hi)| clamp(n, lo, hi))));
+            }
+        }
+    }
+    for key in SWITCHING {
+        if let Some(x) = set.get(key) {
+            let one = normalize_inner(&json!({ key: x }), true).to_json();
+            o.insert(key.into(), one[key].clone());
+        }
+    }
+    let ease = v.get("ease").and_then(Value::as_str).filter(|e| EASES.contains(e)).unwrap_or("linear");
+    Keyframe { time: clamp(num(v.get("time"), 0.0), 0.0, 3600.0), ease: ease.into(), set: o }
+}
+
+fn ease(e: &str, p: f64) -> f64 {
+    match e {
+        "ease-in" => p * p,
+        "ease-out" => p * (2.0 - p),
+        "ease-in-out" => if p < 0.5 { 2.0 * p * p } else { 1.0 - 2.0 * (1.0 - p) * (1.0 - p) },
+        "step" => 0.0,
+        _ => p,
+    }
+}
+
+/// The normalized recipe at `t` seconds: its keyframes applied (spec §14.1).
+pub fn recipe_at(recipe: &Value, t: f64) -> Settings {
+    let n = normalize(recipe);
+    let Some(last) = n.keyframes.last() else { return n };
+    let mut t = t.max(0.0); // NaN gives 0 too
+    if n.looped && last.time > 0.0 {
+        t -= last.time * (t / last.time).floor();
+    }
+    let mut j = n.to_json();
+    let mut changes = Vec::new();
+    for key in MOVING.iter().chain(SWITCHING.iter()) {
+        let mut pts: Vec<(f64, &Value, &str)> = vec![(0.0, &j[*key], "linear")];
+        for k in &n.keyframes {
+            if let Some(v) = k.set.get(*key) {
+                pts.push((k.time, v, &k.ease));
+            }
+        }
+        if pts.len() == 1 {
+            continue;
+        }
+        let mut i = 0;
+        while i + 1 < pts.len() && pts[i + 1].0 <= t {
+            i += 1;
+        }
+        let value = if i == pts.len() - 1 || SWITCHING.contains(key) {
+            pts[i].1.clone()
+        } else {
+            let a = pts[i].1.as_f64().unwrap_or(0.0);
+            let (tj, b, e) = pts[i + 1];
+            let b = b.as_f64().unwrap_or(0.0);
+            let p = (t - pts[i].0) / (tj - pts[i].0);
+            json!(a + (b - a) * ease(e, p))
+        };
+        changes.push((*key, value));
+    }
+    let m = j.as_object_mut().unwrap();
+    for (k, v) in changes {
+        m.insert(k.into(), v);
+    }
+    m.insert("keyframes".into(), json!([]));
+    m.insert("loop".into(), json!(false));
+    normalize(&j)
+}
+
+/// The last keyframe's time, in seconds (0 without keyframes).
+pub fn duration(recipe: &Value) -> f64 {
+    normalize(recipe).keyframes.last().map_or(0.0, |k| k.time)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -191,7 +310,18 @@ pub struct Layer {
     pub max: f64,
     pub groups: usize,
     pub group: usize,
+    /// fixed group colors, lower-case "#rrggbb" (spec §13)
+    pub colors: Vec<String>,
     pub recipe: Settings,
+}
+
+/// "#rrggbb" or "#rgb" (the "#" optional, spaces trimmed) as lower-case "#rrggbb".
+fn hex_color(v: &Value) -> Option<String> {
+    let s = trim_spaces(v.as_str()?);
+    let s = s.strip_prefix('#').unwrap_or(s);
+    let hex = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_hexdigit());
+    let full = if hex(s, 3) { s.chars().flat_map(|c| [c, c]).collect() } else { s.to_string() };
+    hex(&full, 6).then(|| format!("#{}", full.to_ascii_lowercase()))
 }
 
 fn normalize_layer(v: &Value) -> Layer {
@@ -202,8 +332,13 @@ fn normalize_layer(v: &Value) -> Layer {
         _ => Select::Luminance,
     };
     let top = if select == Select::Hue { 360.0 } else { 255.0 };
-    let groups = clamp(num(v.get("groups"), 4.0).trunc(), 2.0, 16.0) as usize;
+    let colors: Vec<String> = match v.get("colors") {
+        Some(Value::Array(list)) => list.iter().filter_map(hex_color).take(16).collect(),
+        _ => Vec::new(),
+    };
+    let groups = if colors.is_empty() { clamp(num(v.get("groups"), 4.0).trunc(), 2.0, 16.0) as usize } else { colors.len() };
     Layer {
+        colors,
         select,
         min: clamp(num(v.get("min"), 0.0), 0.0, top),
         max: clamp(num(v.get("max"), top), 0.0, top),
@@ -316,11 +451,18 @@ fn normalize_inner(v: &Value, nested: bool) -> Settings {
         _ => String::new(),
     };
     let lowpoly = clamp(num(s.get("lowpoly"), 0.0).trunc(), 0.0, 64.0) as usize;
+    let mut keyframes: Vec<Keyframe> = match (nested, s.get("keyframes")) {
+        (false, Some(Value::Array(list))) => list.iter().take(MAX_KEYFRAMES).filter(|k| k.is_object()).map(normalize_keyframe).collect(),
+        _ => Vec::new(),
+    };
+    keyframes.sort_by(|a, b| a.time.total_cmp(&b.time)); // stable
     Settings {
+        keyframes,
+        looped: !nested && boolean(s.get("loop"), false),
         algorithm: algorithm.to_string(),
         strength: clamp(num(s.get("strength"), 1.0), 0.0, 2.0),
         serpentine: boolean(s.get("serpentine"), true),
-        seed: num(s.get("seed"), 1.0).trunc() as i64,
+        seed: clamp(num(s.get("seed"), 1.0).trunc(), -MAX_SEED, MAX_SEED) as i64,
         scale: clamp(num(s.get("scale"), 1.0).trunc(), 1.0, 64.0) as usize,
         brightness: clamp(num(s.get("brightness"), 0.0), -100.0, 100.0),
         contrast: clamp(num(s.get("contrast"), 0.0), -100.0, 100.0),
@@ -367,8 +509,12 @@ impl Settings {
         m.insert("then".into(), Value::Array(self.then.iter().map(Settings::to_json).collect()));
         m.insert("layers".into(), Value::Array(self.layers.iter().map(|l| json!({
             "select": l.select.as_str(), "min": n(l.min), "max": n(l.max),
-            "groups": l.groups, "group": l.group, "recipe": l.recipe.to_json(),
+            "groups": l.groups, "group": l.group, "colors": l.colors, "recipe": l.recipe.to_json(),
         })).collect()));
+        m.insert("keyframes".into(), Value::Array(self.keyframes.iter().map(|k| json!({
+            "time": n(k.time), "ease": k.ease, "set": k.set,
+        })).collect()));
+        m.insert("loop".into(), json!(self.looped));
         Value::Object(m)
     }
 }
@@ -1408,7 +1554,9 @@ fn apply_layers(out: &mut Image, src: &Image, layers: &[Layer]) -> Result<(), St
         let (o_img, _, _) = one_pass(src, r)?;
         let (m, cw, ch) = downscale(&src.data, w, h, ss);
         let lums: Vec<f64> = (0..cw * ch).map(|i| lum(m[i * 3], m[i * 3 + 1], m[i * 3 + 2])).collect();
-        let groups: Option<Vec<f64>> = if lay.select == Select::Group {
+        let groups: Option<Vec<f64>> = if lay.select == Select::Group && !lay.colors.is_empty() {
+            Some(lay.colors.iter().flat_map(|c| parse_hex(c).unwrap_or([0, 0, 0]).map(|v| v as f64)).collect())
+        } else if lay.select == Select::Group {
             if !group_cache.iter().any(|(n, _)| *n == lay.groups) {
                 let g: Vec<f64> = group_colors(src, lay.groups).iter().flat_map(|c| c.map(|v| v as f64)).collect();
                 group_cache.push((lay.groups, g));
@@ -1474,7 +1622,7 @@ fn apply_layers(out: &mut Image, src: &Image, layers: &[Layer]) -> Result<(), St
 /// Dither an RGBA image with a recipe (any JSON value; see spec §1).
 pub fn dither(img: &Image, recipe: &Value) -> Result<DitherResult, String> {
     let t0 = Instant::now();
-    let s = normalize(recipe);
+    let s = recipe_at(recipe, 0.0); // spec §14.1: a recipe is rendered at time 0
     if img.width == 0 || img.height == 0 || img.data.len() < img.width * img.height * 4 {
         return Err("OpenDither: expected RGBA image data".into());
     }
@@ -1493,4 +1641,195 @@ pub fn dither(img: &Image, recipe: &Value) -> Result<DitherResult, String> {
         settings: s,
         ms: t0.elapsed().as_secs_f64() * 1000.0,
     })
+}
+
+// ------------------------------------------------------------------ steady frames (spec §14.3)
+
+/// Keeps the previous output where the source did not change. Call `apply` after rendering each frame,
+/// in order.
+#[derive(Default)]
+pub struct Steady {
+    key: Option<(usize, usize, usize)>,
+    reference: Vec<f64>,
+    prev: Vec<u8>,
+}
+
+impl Steady {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// `cell`: the frame recipe's scale (8 * scale with ascii); `amount`: the steady setting (0 = off).
+    pub fn apply(&mut self, src: &Image, out: &mut Image, cell: usize, amount: f64) {
+        let amount = clamp(if amount.is_finite() { amount } else { 0.0 }, 0.0, 64.0);
+        let cell = cell.max(1);
+        if amount <= 0.0 {
+            self.key = None;
+            return;
+        }
+        let (w, h) = (src.width, src.height);
+        let (cw, ch) = (w.div_ceil(cell), h.div_ceil(cell));
+        let mut sums = vec![0.0f64; cw * ch * 3];
+        let mut n = vec![0.0f64; cw * ch];
+        for y in 0..h {
+            for x in 0..w {
+                let c = (y / cell) * cw + x / cell;
+                let i = (y * w + x) * 4;
+                for k in 0..3 {
+                    sums[c * 3 + k] += src.data[i + k] as f64;
+                }
+                n[c] += 1.0;
+            }
+        }
+        if self.key != Some((w, h, cell)) || self.prev.len() != out.data.len() {
+            self.key = Some((w, h, cell));
+            self.reference = sums;
+            self.prev = out.data.clone();
+            return;
+        }
+        let mut held = vec![false; cw * ch];
+        for c in 0..cw * ch {
+            let lim = amount * n[c];
+            held[c] = (0..3).all(|k| (sums[c * 3 + k] - self.reference[c * 3 + k]).abs() <= lim);
+            if !held[c] {
+                self.reference[c * 3..c * 3 + 3].copy_from_slice(&sums[c * 3..c * 3 + 3]);
+            }
+        }
+        for y in 0..h {
+            for x in 0..w {
+                if held[(y / cell) * cw + x / cell] {
+                    let j = (y * w + x) * 4;
+                    out.data[j..j + 3].copy_from_slice(&self.prev[j..j + 3]);
+                }
+            }
+        }
+        self.prev.clone_from(&out.data);
+    }
+}
+
+// ------------------------------------------------------------------ files (spec §15)
+
+/// An RGBA image as SVG text: one rectangle per area of one color (spec §15.1).
+pub fn to_svg(img: &Image) -> String {
+    use std::fmt::Write;
+    let (w, h, d) = (img.width, img.height, &img.data);
+    // (x, y, width, height, color); `open` maps a column to the rectangle that ended on the last row
+    let mut rects: Vec<(usize, usize, usize, usize, u32)> = Vec::new();
+    let mut open: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for y in 0..h {
+        let mut next = std::collections::HashMap::new();
+        let mut x = 0;
+        while x < w {
+            let i = (y * w + x) * 4;
+            if d[i + 3] < 128 {
+                x += 1;
+                continue;
+            }
+            let (x0, c) = (x, (d[i] as u32) << 16 | (d[i + 1] as u32) << 8 | d[i + 2] as u32);
+            x += 1;
+            while x < w {
+                let j = (y * w + x) * 4;
+                if d[j + 3] < 128 || d[j..j + 3] != d[i..i + 3] {
+                    break;
+                }
+                x += 1;
+            }
+            let ri = match open.get(&x0) {
+                Some(&ri) if rects[ri].2 == x - x0 && rects[ri].4 == c => {
+                    rects[ri].3 += 1;
+                    ri
+                }
+                _ => {
+                    rects.push((x0, y, x - x0, 1, c));
+                    rects.len() - 1
+                }
+            };
+            next.insert(x0, ri);
+        }
+        open = next;
+    }
+    // rectangles are created top to bottom, left to right: already in the spec's order
+    let mut out = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" shape-rendering="crispEdges">"#);
+    out.push('\n');
+    for (x, y, rw, rh, c) in rects {
+        let _ = writeln!(out, r##"<rect x="{x}" y="{y}" width="{rw}" height="{rh}" fill="#{c:06x}"/>"##);
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
+/// A palette as a GIMP (`gpl`) or Lospec (`hex`) file (spec §15.2).
+pub fn palette_file(colors: &[[u8; 3]], format: &str) -> String {
+    if format == "hex" {
+        return colors.iter().map(|c| format!("{}\n", &to_hex(*c)[1..])).collect();
+    }
+    let mut out = String::from("GIMP Palette\nName: OpenDither\n#\n");
+    for c in colors {
+        out += &format!("{:>3} {:>3} {:>3}\t{}\n", c[0], c[1], c[2], to_hex(*c));
+    }
+    out
+}
+
+/// The colors of a palette file (GIMP .gpl, Lospec .hex, paint.net .txt) as "#rrggbb" (spec §15.2).
+pub fn read_palette_file(text: &str) -> Result<Vec<String>, String> {
+    let lines: Vec<&str> = text.split('\n').map(trim_spaces).collect();
+    let mut out = Vec::new();
+    let first = lines.iter().position(|l| !l.is_empty());
+    if first.is_some_and(|i| lines[i] == "GIMP Palette") {
+        for l in &lines[first.unwrap() + 1..] {
+            if out.len() >= MAX_PALETTE {
+                break;
+            }
+            // three numbers made of digits, separated by spaces or tabs
+            let b = l.as_bytes();
+            let mut i = 0;
+            let mut v = [0u8; 3];
+            let mut ok = true;
+            for (k, slot) in v.iter_mut().enumerate() {
+                if k > 0 {
+                    let s = i;
+                    while i < b.len() && (b[i] == b' ' || b[i] == b'\t') {
+                        i += 1;
+                    }
+                    if i == s {
+                        ok = false;
+                        break;
+                    }
+                }
+                let s = i;
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i == s {
+                    ok = false;
+                    break;
+                }
+                *slot = l[s..i].parse::<u64>().map_or(255, |n| n.min(255)) as u8;
+            }
+            if ok {
+                out.push(to_hex(v));
+            }
+        }
+    } else {
+        for l in &lines {
+            if out.len() >= MAX_PALETTE {
+                break;
+            }
+            if l.is_empty() || l.starts_with(';') {
+                continue;
+            }
+            let mut l = l.strip_prefix('#').unwrap_or(l);
+            let hex = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_hexdigit());
+            if hex(l, 8) {
+                l = &l[2..];
+            }
+            if hex(l, 6) {
+                out.push(format!("#{}", l.to_ascii_lowercase()));
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("OpenDither: no colors in this palette file".into());
+    }
+    Ok(out)
 }

@@ -1019,6 +1019,202 @@
         ]
       },
       "sha256": "9b0507dbe6dc61bcee4d918db7ed6bca7080c1ef500310a9339b698102b49668"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "scale": 2,
+        "layers": [
+          {
+            "select": "group",
+            "colors": [
+              "#ff0000",
+              " #0F0 ",
+              "nope",
+              7,
+              "#123456"
+            ],
+            "group": 1,
+            "recipe": {
+              "algorithm": "bayer-4",
+              "palette": "phosphor"
+            }
+          },
+          {
+            "select": "group",
+            "colors": [
+              "#000",
+              "#fff"
+            ],
+            "group": 5,
+            "recipe": {
+              "ascii": true,
+              "palette": "amber"
+            }
+          }
+        ]
+      },
+      "sha256": "ff98351999558b310c155ee862298233d6acb93fa7150fab52021dd8b7bc270f"
+    },
+    {
+      "settings": {
+        "algorithm": "atkinson",
+        "keyframes": [
+          {
+            "time": 0,
+            "set": {
+              "scale": 3,
+              "contrast": 40,
+              "palette": "sunset",
+              "colorMode": "rgb"
+            }
+          },
+          {
+            "time": 2,
+            "set": {
+              "scale": 9
+            }
+          }
+        ]
+      },
+      "sha256": "b2172c5bc5b67d6c5753cf4130c4c833c27a0fbb66c2fa2b6bde62ed4c0bf4b2"
+    }
+  ],
+  "sequences_description": "Frame k (0-7) at 4 fps: the left half (x < 32) of the image moved right by 2k pixels, wrapping. Each frame: recipe at t = k / fps (spec 14.1), seed + k with boil, steady (14.3). Hash = sha256 of every frame's RGBA, in order.",
+  "frames": 8,
+  "fps": 4,
+  "sequences": [
+    {
+      "settings": {
+        "scale": 2,
+        "keyframes": [
+          {
+            "time": 1,
+            "ease": "ease-in-out",
+            "set": {
+              "scale": 6,
+              "brightness": 40
+            }
+          },
+          {
+            "time": 1.5,
+            "set": {
+              "algorithm": "bayer-4",
+              "palette": "sunset"
+            }
+          }
+        ]
+      },
+      "anim": {},
+      "sha256": "e006e86a40da04b68c9f7221632eb98f3f7e6edf55c31f127f559d781bfddf53"
+    },
+    {
+      "settings": {
+        "colorMode": "rgb",
+        "palette": "ega-16",
+        "loop": true,
+        "keyframes": [
+          {
+            "time": 0.5,
+            "ease": "ease-out",
+            "set": {
+              "contrast": 60,
+              "gamma": 2
+            }
+          },
+          {
+            "time": 1,
+            "ease": "step",
+            "set": {
+              "contrast": -20
+            }
+          }
+        ]
+      },
+      "anim": {},
+      "sha256": "145c1d49ea471d12a757b1aa94927f3334f95cc08951b89f10d40c673b8cfa59"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "keyframes": [
+          {
+            "time": 2,
+            "ease": "ease-in",
+            "set": {
+              "lowpoly": 12,
+              "seed": 50,
+              "saturation": 80
+            }
+          }
+        ]
+      },
+      "anim": {},
+      "sha256": "9a3bc90155288bcac0f787a6607c94b3f34d6e10529803bc2d777a560fa82122"
+    },
+    {
+      "settings": {
+        "algorithm": "atkinson",
+        "colorMode": "rgb",
+        "palette": "vapor"
+      },
+      "anim": {
+        "steady": 4
+      },
+      "sha256": "2aa53d96cce8fb17d225c6b9099293b3fbca52186070162c53c383a441b5f0bf"
+    },
+    {
+      "settings": {
+        "algorithm": "random",
+        "scale": 2
+      },
+      "anim": {
+        "boil": true,
+        "steady": 2
+      },
+      "sha256": "58a0142efa265b1931def91b7606bb9bd1d8df4788acdd77f59e4422dd479eb2"
+    },
+    {
+      "settings": {
+        "ascii": true,
+        "colorMode": "original"
+      },
+      "anim": {
+        "steady": 8
+      },
+      "sha256": "724bff93ff92bd216c26a05c79e19e5549c78d36f4e7d7ee93ead258d2b9319d"
+    },
+    {
+      "settings": {
+        "colorMode": "original",
+        "layers": [
+          {
+            "select": "group",
+            "colors": [
+              "#ff0000",
+              "#00ff00",
+              "#0000ff"
+            ],
+            "group": 1,
+            "recipe": {
+              "algorithm": "bayer-4",
+              "palette": "phosphor"
+            }
+          }
+        ],
+        "keyframes": [
+          {
+            "time": 1,
+            "set": {
+              "scale": 4
+            }
+          }
+        ]
+      },
+      "anim": {
+        "steady": 1
+      },
+      "sha256": "6bf552e6706fce8b427c9771c43c3cee948104d2b58d4bdf08ae84c9387c7b74"
     }
   ]
 }

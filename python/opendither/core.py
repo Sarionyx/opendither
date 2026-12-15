@@ -75,6 +75,7 @@ _MASK = 0xFFFFFFFF
 MAX_LAYERS = 8
 MAX_PASSES = 8
 MAX_PALETTE = 256
+MAX_SEED = 2 ** 53  # every engine stores it exactly
 
 
 # ----------------------------------------------------------------------------- settings
@@ -166,7 +167,7 @@ def normalize_settings(s=None, _nested=False, **kw):
     o["algorithm"] = algo if isinstance(algo, str) and algo in _ALGO_IDS else DEFAULTS["algorithm"]
     o["strength"] = _clamp(_num(s.get("strength"), 1.0), 0.0, 2.0)
     o["serpentine"] = _bool(s.get("serpentine"), True)
-    o["seed"] = math.trunc(_num(s.get("seed"), 1))
+    o["seed"] = int(_clamp(math.trunc(_num(s.get("seed"), 1)), -MAX_SEED, MAX_SEED))
     o["scale"] = int(_clamp(math.trunc(_num(s.get("scale"), 1)), 1, 64))
     o["brightness"] = _clamp(_num(s.get("brightness"), 0.0), -100.0, 100.0)
     o["contrast"] = _clamp(_num(s.get("contrast"), 0.0), -100.0, 100.0)
@@ -190,7 +191,84 @@ def normalize_settings(s=None, _nested=False, **kw):
         normalize_settings(p, _nested=True) for p in then[:MAX_PASSES] if isinstance(p, dict)]
     o["layers"] = [] if _nested or not isinstance(layers, list) else [
         _normalize_layer(lay) for lay in layers[:MAX_LAYERS] if isinstance(lay, dict)]
+    keys = s.get("keyframes")  # spec §14.1, sorted by time (sorted() is stable)
+    o["keyframes"] = [] if _nested or not isinstance(keys, list) else sorted(
+        (_normalize_keyframe(k) for k in keys[:MAX_KEYFRAMES] if isinstance(k, dict)), key=lambda k: k["time"])
+    o["loop"] = False if _nested else _bool(s.get("loop"), False)
     return o
+
+
+# ----------------------------------------------------------------------------- keyframes (spec §14.1)
+
+MAX_KEYFRAMES = 64
+_MOVING = ("strength", "seed", "scale", "brightness", "contrast", "saturation", "gamma", "sharpen", "lowpoly")
+_SWITCHING = ("algorithm", "colorMode", "palette", "invert", "ascii", "chars", "serpentine")
+_RANGES = {"seed": (-MAX_SEED, MAX_SEED), "strength": (0, 2), "scale": (1, 64), "brightness": (-100, 100), "contrast": (-100, 100),
+           "saturation": (-100, 100), "gamma": (0.1, 5), "sharpen": (0, 100), "lowpoly": (0, 64)}
+_EASES = ("linear", "ease-in", "ease-out", "ease-in-out", "step")
+
+
+def _normalize_keyframe(k):
+    st = k.get("set") if isinstance(k.get("set"), dict) else {}
+    o = {}
+    for key in _MOVING:
+        if key in st:
+            v = _num(st[key], math.nan)
+            if v == v:  # not a number: dropped
+                o[key] = _clamp(v, *_RANGES[key]) if key in _RANGES else v
+    for key in _SWITCHING:
+        if key in st:
+            o[key] = normalize_settings({key: st[key]}, _nested=True)[key]
+    ease = k.get("ease")
+    return {"time": _clamp(_num(k.get("time"), 0.0), 0.0, 3600.0),
+            "ease": ease if isinstance(ease, str) and ease in _EASES else "linear", "set": o}
+
+
+def _ease(e, p):
+    if e == "ease-in":
+        return p * p
+    if e == "ease-out":
+        return p * (2 - p)
+    if e == "ease-in-out":
+        return 2 * p * p if p < 0.5 else 1 - 2 * (1 - p) * (1 - p)
+    if e == "step":
+        return 0.0
+    return p
+
+
+def recipe_at(recipe, t):
+    """The normalized recipe at `t` seconds: its keyframes applied (spec §14.1)."""
+    N = normalize_settings(recipe)
+    K = N["keyframes"]
+    if not K:
+        return N
+    t = max(_num(t, 0.0), 0.0)
+    T = K[-1]["time"]
+    if N["loop"] and T > 0:
+        t = t - T * math.floor(t / T)
+    r = dict(N)
+    for key in _MOVING + _SWITCHING:
+        pts = [(0.0, N[key], "linear")] + [(k["time"], k["set"][key], k["ease"]) for k in K if key in k["set"]]
+        if len(pts) == 1:
+            continue
+        i = 0
+        while i + 1 < len(pts) and pts[i + 1][0] <= t:
+            i += 1
+        a = pts[i][1]
+        if i == len(pts) - 1 or key in _SWITCHING:
+            r[key] = a
+            continue
+        tj, b, e = pts[i + 1]
+        p = (t - pts[i][0]) / (tj - pts[i][0])
+        r[key] = a + (b - a) * _ease(e, p)
+    r["keyframes"], r["loop"] = [], False
+    return normalize_settings(r)
+
+
+def duration(recipe):
+    """The last keyframe's time, in seconds (0 without keyframes)."""
+    K = normalize_settings(recipe)["keyframes"]
+    return K[-1]["time"] if K else 0.0
 
 
 _SELECTS = ("luminance", "edge", "hue", "group")
@@ -199,7 +277,12 @@ _SELECTS = ("luminance", "edge", "hue", "group")
 def _normalize_layer(lay):
     sel = lay.get("select") if lay.get("select") in _SELECTS else "luminance"
     top = 360.0 if sel == "hue" else 255.0
-    groups = int(_clamp(math.trunc(_num(lay.get("groups"), 4)), 2, 16))
+    colors = []
+    for c in lay.get("colors") if isinstance(lay.get("colors"), list) else []:
+        c = _hex_color(c)
+        if c and len(colors) < 16:
+            colors.append(c)
+    groups = len(colors) or int(_clamp(math.trunc(_num(lay.get("groups"), 4)), 2, 16))
     recipe = lay.get("recipe")
     return {
         "select": sel,
@@ -207,8 +290,20 @@ def _normalize_layer(lay):
         "max": _clamp(_num(lay.get("max"), top), 0.0, top),
         "groups": groups,
         "group": int(_clamp(math.trunc(_num(lay.get("group"), 0)), 0, groups - 1)),
+        "colors": colors,
         "recipe": normalize_settings(recipe if isinstance(recipe, dict) else {}, _nested=True),
     }
+
+
+def _hex_color(c):
+    """'#rrggbb' or '#rgb' (the '#' optional, spaces trimmed) as lower-case '#rrggbb', else None."""
+    if not isinstance(c, str):
+        return None
+    c = c.strip(_SPACES)
+    c = c[1:] if c.startswith("#") else c
+    if re.fullmatch(r"[0-9a-fA-F]{3}", c):
+        c = "".join(ch * 2 for ch in c)
+    return "#" + c.lower() if re.fullmatch(r"[0-9a-fA-F]{6}", c) else None
 
 
 # ----------------------------------------------------------------------------- matrices & noise
@@ -716,6 +811,10 @@ class DitherResult:
         if scale and scale > 1:
             from PIL import Image
             img = img.resize((img.width * scale, img.height * scale), Image.NEAREST)
+        if str(path).lower().endswith(".svg"):
+            from pathlib import Path
+            Path(path).write_text(to_svg(np.asarray(img)), encoding="ascii", newline="\n")
+            return path
         if str(path).lower().endswith((".jpg", ".jpeg")):
             img = img.convert("RGB")
         img.save(path, **kw)
@@ -929,7 +1028,7 @@ def _layer_cells(M, lay, group_cache, src):
             hr = np.where(hr < 0, hr + 6, hr)
             v = np.where(mx == r, hr, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4))
         return (d >= 8) & _in_range(60 * v, lay["min"], lay["max"])
-    G = group_cache.get(lay["groups"])
+    G = np.array([parse_color(c) for c in lay["colors"]], dtype=np.float64) if lay["colors"] else group_cache.get(lay["groups"])
     if G is None:
         G = group_cache[lay["groups"]] = np.array(_group_colors(src, lay["groups"]), dtype=np.float64).reshape(-1, 3)
     if lay["group"] >= len(G):
@@ -958,7 +1057,7 @@ def dither(image, settings=None, **kw):
     settings: recipe dict (see spec/ALGORITHMS.md); keyword arguments override it.
     """
     t0 = time.perf_counter()
-    s = normalize_settings(settings, **kw)
+    s = recipe_at({**(settings or {}), **kw}, 0)  # spec §14.1: a recipe is rendered at time 0
     src = _to_rgba(image)
     out, pal, text = _one_pass(src, s)
     if s["layers"]:
@@ -966,3 +1065,107 @@ def dither(image, settings=None, **kw):
     for p in s["then"]:  # layered recipes (spec §11)
         out, pal, text = _one_pass(out, p)
     return DitherResult(out, pal, s, (time.perf_counter() - t0) * 1000.0, text=text)
+
+
+# ----------------------------------------------------------------------------- steady frames (spec §14.3)
+
+class Steady:
+    """Keeps the previous output where the source did not change (spec §14.3).
+
+    Call ``apply`` after rendering each frame, in order; it changes ``out`` (h, w, 4) in place.
+    """
+
+    def __init__(self):
+        self.key = None
+
+    def apply(self, source, out, cell, amount):
+        amount = _clamp(_num(amount, 0.0), 0.0, 64.0)
+        if amount <= 0:
+            self.key = None
+            return out
+        src = _to_rgba(source)
+        h, w = src.shape[:2]
+        ch, cw = -(-h // cell), -(-w // cell)
+        cy, cx = np.arange(h) // cell, np.arange(w) // cell
+        idx = (cy[:, None] * cw + cx[None, :]).ravel()
+        sums = np.stack([np.bincount(idx, src[..., c].ravel().astype(np.float64), ch * cw) for c in range(3)], 1)
+        n = np.bincount(idx, minlength=ch * cw).astype(np.float64)
+        if self.key != (w, h, cell):
+            self.key, self.ref, self.prev = (w, h, cell), sums, out.copy()
+            return out
+        held = np.all(np.abs(sums - self.ref) <= (amount * n)[:, None], axis=1)
+        self.ref[~held] = sums[~held]
+        mask = held[idx].reshape(h, w)
+        out[mask, :3] = self.prev[mask, :3]
+        self.prev = out.copy()
+        return out
+
+
+# ----------------------------------------------------------------------------- files (spec §15)
+
+def to_svg(image):
+    """An RGBA image as SVG text: one rectangle per area of one color (spec §15.1)."""
+    a = _to_rgba(image)
+    h, w = a.shape[:2]
+    rects, open_ = [], {}
+    for y in range(h):
+        row = a[y]
+        opaque = row[:, 3] >= 128
+        col = (row[:, 0].astype(np.int64) << 16) | (row[:, 1].astype(np.int64) << 8) | row[:, 2]
+        key = np.where(opaque, col, -1)
+        # run starts: where the key changes
+        starts = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+        ends = np.r_[starts[1:], w]
+        nxt = {}
+        for x0, x1 in zip(starts.tolist(), ends.tolist()):
+            c = int(key[x0])
+            if c < 0:
+                continue
+            r = open_.get(x0)
+            if r and r[2] == x1 - x0 and r[4] == c:
+                r[3] += 1
+            else:
+                r = [x0, y, x1 - x0, 1, c]
+                rects.append(r)
+            nxt[x0] = r
+        open_ = nxt
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
+           f'shape-rendering="crispEdges">']
+    out += [f'<rect x="{x}" y="{y}" width="{rw}" height="{rh}" fill="#{c:06x}"/>' for x, y, rw, rh, c in rects]
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def palette_file(colors, fmt="gpl"):
+    """A palette as a GIMP (``gpl``) or Lospec (``hex``) file (spec §15.2)."""
+    rgb = [parse_color(c) for c in colors]
+    if fmt == "hex":
+        return "".join(to_hex(c)[1:] + "\n" for c in rgb)
+    return "GIMP Palette\nName: OpenDither\n#\n" + "".join(f"{r:>3} {g:>3} {b:>3}\t{to_hex((r, g, b))}\n" for r, g, b in rgb)
+
+
+_GPL = re.compile(r"([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)")
+
+
+def read_palette_file(text):
+    """The colors of a palette file (GIMP .gpl, Lospec .hex, paint.net .txt) as '#rrggbb' (spec §15.2)."""
+    lines = [ln.strip(_SPACES) for ln in str(text).split("\n")]
+    first = next((ln for ln in lines if ln), None)
+    out = []
+    if first == "GIMP Palette":
+        for ln in lines[lines.index(first) + 1:]:
+            m = _GPL.match(ln)
+            if m and len(out) < MAX_PALETTE:
+                out.append(to_hex([min(int(v), 255) for v in m.groups()]))
+    else:
+        for ln in lines:
+            if not ln or ln[0] == ";" or len(out) >= MAX_PALETTE:
+                continue
+            ln = ln[1:] if ln[0] == "#" else ln
+            if re.fullmatch(r"[0-9a-fA-F]{8}", ln):
+                ln = ln[2:]
+            if re.fullmatch(r"[0-9a-fA-F]{6}", ln):
+                out.append("#" + ln.lower())
+    if not out:
+        raise ValueError("OpenDither: no colors in this palette file")
+    return out

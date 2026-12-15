@@ -12,7 +12,7 @@ const TOOLS_JSON: &str = include_str!("../../spec/mcp-tools.json");
 pub const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS: &str = "OpenDither dithers images and videos on this computer. Call list_styles to see the algorithms, \
 looks and palettes, then dither_image with a recipe. dither_image returns a preview of the result.";
-const IMAGE_OUT: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "txt", "webp"];
+const IMAGE_OUT: &[&str] = &["bmp", "gif", "jpeg", "jpg", "png", "svg", "txt", "webp"];
 const VIDEO_OUT: &[&str] = &["gif", "mkv", "mov", "mp4", "webm"];
 const PREVIEW_MAX: usize = 768;
 
@@ -226,6 +226,7 @@ fn dither_video(args: &Args) -> Result<Vec<Value>, String> {
     anim.amount = arg_num(a, "amount", 0.6, 0.0, 1.0)?;
     anim.bpm = arg_num(a, "bpm", 120.0, 20.0, 300.0)?;
     anim.boil = arg_bool(a, "boil", false)?;
+    anim.steady = arg_num(a, "steady", 0.0, 0.0, 64.0)?;
     let out = output(args, &src, "mp4", VIDEO_OUT)?;
     let frames = media::render_video(&src, &out, &recipe, &anim, max_size, scale, |_, _| true)?;
     Ok(vec![text(json!({"output": absolute(&out).to_string_lossy(), "frames": frames}))])

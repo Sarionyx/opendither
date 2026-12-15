@@ -39,6 +39,9 @@ pub fn save(res: &DitherResult, path: &Path, scale: usize) -> Result<(), String>
         let text = res.text.as_ref().ok_or("only ASCII recipes (ascii: true) can be saved as .txt")?;
         return std::fs::write(path, format!("{text}\n")).map_err(|e| e.to_string());
     }
+    if ext == "svg" {
+        return std::fs::write(path, crate::engine::to_svg(&upscale(&res.image, scale))).map_err(|e| e.to_string());
+    }
     save_image(&upscale(&res.image, scale), path)
 }
 

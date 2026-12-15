@@ -83,11 +83,18 @@ def main(rust_bin):
                 ("dither_video", {"input": SAMPLE}),
                 ("dither_video", {"input": SAMPLE, "animation": {"source": "mic"}}),
                 ("check_recipe", {}),
+                ("check_recipe", {"recipe": {"keyframes": [{"time": 2, "ease": "ease-in", "set": {"scale": 9, "algorithm": "bayer-4", "foo": 1}},
+                                                           {"time": "1", "set": {"gamma": 99}}], "loop": "yes",
+                                             "layers": [{"select": "group", "colors": ["#F00", "x", "#0f0"], "group": 5}]}}),
+                ("dither_image", {"input": SAMPLE, "output": str(tmp / "d.svg"), "recipe": {"look": "newspaper", "scale": 3}}),
+                ("dither_video", {"input": SAMPLE, "animation": {"steady": 99}}),
                 ("nope", {}),
             ]
             if clip:
                 calls.append(("dither_video", {"input": clip, "output": str(tmp / "v.mp4"), "recipe": {"look": "pixel-art"},
                                                "animation": {"source": "media", "target": "scale", "boil": True}}))
+                calls.append(("dither_video", {"input": clip, "output": str(tmp / "w.mp4"), "recipe": {
+                    "algorithm": "atkinson", "keyframes": [{"time": 0.5, "set": {"scale": 6}}]}, "animation": {"steady": 4}}))
             replies = session(cmd, calls)
             results.append(([comparable(r, tmp) for r in replies], tmp))
         (py, ta), (rs, tb) = results
@@ -102,9 +109,10 @@ def main(rust_bin):
             if not np.array_equal(pixels_file(ta / name), pixels_file(tb / name)):
                 print("different pixels in", name)
                 return 1
-        if (ta / "c.txt").read_bytes() != (tb / "c.txt").read_bytes():
-            print("different ASCII text")
-            return 1
+        for name in ("c.txt", "d.svg"):
+            if (ta / name).read_bytes() != (tb / name).read_bytes():
+                print("different", name)
+                return 1
     print(f"MCP parity ok: {len(py)} replies identical" + ("" if clip else " (no FFmpeg: video not checked)"))
     return 0
 

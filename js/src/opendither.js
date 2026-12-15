@@ -209,6 +209,7 @@
   // ---------------------------------------------------------------- helpers
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  var MAX_SEED = 9007199254740992; // 2^53: every engine stores it exactly
   // reading values of the wrong type (spec §1)
   var SPACES = /^[ \t\r\n]+|[ \t\r\n]+$/g, DECIMAL = /^[+-]?([0-9]+(\.[0-9]+)?|\.[0-9]+)([eE][+-]?[0-9]+)?$/;
   function num(v, d) {
@@ -283,7 +284,7 @@
     o.algorithm = known ? algo : DEFAULTS.algorithm;
     o.strength = clamp(num(s.strength, 1), 0, 2);
     o.serpentine = bool(s.serpentine, true);
-    o.seed = Math.trunc(num(s.seed, 1));
+    o.seed = clamp(Math.trunc(num(s.seed, 1)), -MAX_SEED, MAX_SEED);
     o.scale = clamp(Math.trunc(num(s.scale, 1)), 1, 64);
     o.brightness = clamp(num(s.brightness, 0), -100, 100);
     o.contrast = clamp(num(s.contrast, 0), -100, 100);
@@ -304,24 +305,109 @@
     o.then = nested || !Array.isArray(s.then) ? [] : s.then.slice(0, 8).filter(isObject)
       .map(function (p) { return normalizeSettings(p, true); });
     o.layers = nested || !Array.isArray(s.layers) ? [] : s.layers.slice(0, 8).filter(isObject).map(normalizeLayer);
+    // keyframes (spec §14.1), sorted by time; Array.prototype.sort is stable
+    o.keyframes = nested || !Array.isArray(s.keyframes) ? [] : s.keyframes.slice(0, 64).filter(isObject)
+      .map(normalizeKeyframe).sort(function (a, b) { return a.time - b.time; });
+    o.loop = nested ? false : bool(s.loop, false);
     return o;
   }
 
   function isObject(p) { return !!p && typeof p === 'object' && !Array.isArray(p); }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  // ---------------------------------------------------------------- keyframes (spec §14.1)
+
+  var MOVING = ['strength', 'seed', 'scale', 'brightness', 'contrast', 'saturation', 'gamma', 'sharpen', 'lowpoly'];
+  var SWITCHING = ['algorithm', 'colorMode', 'palette', 'invert', 'ascii', 'chars', 'serpentine'];
+  var RANGES = { seed: [-MAX_SEED, MAX_SEED], strength: [0, 2], scale: [1, 64], brightness: [-100, 100], contrast: [-100, 100],
+    saturation: [-100, 100], gamma: [0.1, 5], sharpen: [0, 100], lowpoly: [0, 64] };
+  var EASES = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'step'];
+
+  function normalizeKeyframe(k) {
+    var set = isObject(k.set) ? k.set : {}, o = {};
+    MOVING.forEach(function (key) {
+      if (!has(set, key)) return;
+      var v = num(set[key], NaN);
+      if (v !== v) return; // not a number: dropped
+      o[key] = RANGES[key] ? clamp(v, RANGES[key][0], RANGES[key][1]) : v;
+    });
+    SWITCHING.forEach(function (key) {
+      if (!has(set, key)) return;
+      var one = {};
+      one[key] = set[key];
+      o[key] = normalizeSettings(one, true)[key];
+    });
+    return { time: clamp(num(k.time, 0), 0, 3600), ease: EASES.indexOf(k.ease) >= 0 ? k.ease : 'linear', set: o };
+  }
+
+  function ease(e, p) {
+    if (e === 'ease-in') return p * p;
+    if (e === 'ease-out') return p * (2 - p);
+    if (e === 'ease-in-out') return p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
+    if (e === 'step') return 0;
+    return p;
+  }
+
+  /** The normalized recipe at `t` seconds: its keyframes applied (spec §14.1). */
+  function recipeAt(recipe, t) {
+    var N = normalizeSettings(recipe), K = N.keyframes;
+    if (!K.length) return N;
+    t = num(t, 0);
+    if (t < 0) t = 0;
+    var T = K[K.length - 1].time;
+    if (N.loop && T > 0) t = t - T * Math.floor(t / T);
+    var r = Object.assign({}, N);
+    MOVING.concat(SWITCHING).forEach(function (key) {
+      var pts = [{ time: 0, v: N[key], ease: 'linear' }];
+      K.forEach(function (k) { if (has(k.set, key)) pts.push({ time: k.time, v: k.set[key], ease: k.ease }); });
+      if (pts.length === 1) return;
+      var i = 0;
+      while (i + 1 < pts.length && pts[i + 1].time <= t) i++;
+      var a = pts[i].v;
+      if (i === pts.length - 1 || SWITCHING.indexOf(key) >= 0) { r[key] = a; return; }
+      var nx = pts[i + 1], p = (t - pts[i].time) / (nx.time - pts[i].time);
+      r[key] = a + (nx.v - a) * ease(nx.ease, p);
+    });
+    r.keyframes = [];
+    r.loop = false;
+    return normalizeSettings(r);
+  }
+
+  /** The last keyframe's time, in seconds (0 without keyframes). */
+  function duration(recipe) {
+    var K = normalizeSettings(recipe).keyframes;
+    return K.length ? K[K.length - 1].time : 0;
+  }
 
   var SELECTS = ['luminance', 'edge', 'hue', 'group'];
 
   function normalizeLayer(l) {
     var sel = SELECTS.indexOf(l.select) >= 0 ? l.select : 'luminance', top = sel === 'hue' ? 360 : 255;
-    var groups = clamp(Math.trunc(num(l.groups, 4)), 2, 16);
+    var colors = [];
+    if (Array.isArray(l.colors)) {
+      for (var i = 0; i < l.colors.length && colors.length < 16; i++) {
+        var c = hexColor(l.colors[i]);
+        if (c) colors.push(c);
+      }
+    }
+    var groups = colors.length || clamp(Math.trunc(num(l.groups, 4)), 2, 16);
     return {
       select: sel,
       min: clamp(num(l.min, 0), 0, top),
       max: clamp(num(l.max, top), 0, top),
       groups: groups,
       group: clamp(Math.trunc(num(l.group, 0)), 0, groups - 1),
+      colors: colors,
       recipe: normalizeSettings(isObject(l.recipe) ? l.recipe : {}, true)
     };
+  }
+
+  // "#rrggbb" or "#rgb" (the "#" optional, spaces trimmed) as lower-case "#rrggbb", else null
+  function hexColor(c) {
+    if (typeof c !== 'string') return null;
+    c = c.replace(SPACES, '').replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(c)) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+    return /^[0-9a-fA-F]{6}$/.test(c) ? '#' + c.toLowerCase() : null;
   }
 
   // ---------------------------------------------------------------- matrices
@@ -1043,7 +1129,8 @@
       for (i = 0; i < cw * chh; i++) lumA[i] = lum(m[i * 3], m[i * 3 + 1], m[i * 3 + 2]);
       var G = null, gk = 0;
       if (L.select === 'group') {
-        G = groupCache[L.groups] || (groupCache[L.groups] = groupColors(image, L.groups));
+        G = L.colors.length ? L.colors.map(parseColor)
+          : groupCache[L.groups] || (groupCache[L.groups] = groupColors(image, L.groups));
         gk = G.length;
         var gv = new Float64Array(gk * 3);
         for (i = 0; i < gk * 3; i++) gv[i] = G[(i - (i % 3)) / 3][i % 3];
@@ -1093,7 +1180,7 @@
    */
   function dither(image, options) {
     var t0 = (typeof performance !== 'undefined' ? performance : Date).now();
-    var s = normalizeSettings(options);
+    var s = recipeAt(options, 0); // spec §14.1: a recipe is rendered at time 0
     var w = image.width, h = image.height, src = image.data;
     if (!w || !h || !src || src.length < w * h * 4) throw new Error('OpenDither: expected RGBA image data');
     var res = onePass(image, s);
@@ -1102,6 +1189,114 @@
     res.settings = s;
     res.ms = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
     return res;
+  }
+
+  // ---------------------------------------------------------------- steady frames (spec §14.3)
+
+  /**
+   * Keep the previous output where the source did not change. Call after rendering each frame, with
+   * the state the previous call returned (null for the first frame); `out` is changed in place.
+   * `cell` is the frame recipe's scale (8 * scale with ascii), `amount` the steady setting (0 = off).
+   */
+  function steady(state, source, out, cell, amount) {
+    amount = clamp(num(amount, 0), 0, 64);
+    if (amount <= 0) return null;
+    var w = source.width, h = source.height, d = source.data, o = out.data, x, y, c, k;
+    var cw = Math.ceil(w / cell), ch = Math.ceil(h / cell);
+    var sums = new Float64Array(cw * ch * 3), n = new Float64Array(cw * ch);
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        c = Math.floor(y / cell) * cw + Math.floor(x / cell);
+        var i = (y * w + x) * 4;
+        sums[c * 3] += d[i]; sums[c * 3 + 1] += d[i + 1]; sums[c * 3 + 2] += d[i + 2];
+        n[c]++;
+      }
+    }
+    if (!state || state.width !== w || state.height !== h || state.cell !== cell) {
+      return { width: w, height: h, cell: cell, ref: sums, prev: new Uint8ClampedArray(o) };
+    }
+    var held = new Uint8Array(cw * ch), ref = state.ref, prev = state.prev;
+    for (c = 0; c < cw * ch; c++) {
+      var lim = amount * n[c];
+      held[c] = 1;
+      for (k = 0; k < 3; k++) if (Math.abs(sums[c * 3 + k] - ref[c * 3 + k]) > lim) held[c] = 0;
+      if (!held[c]) for (k = 0; k < 3; k++) ref[c * 3 + k] = sums[c * 3 + k];
+    }
+    for (y = 0; y < h; y++) {
+      for (x = 0; x < w; x++) {
+        if (!held[Math.floor(y / cell) * cw + Math.floor(x / cell)]) continue;
+        var j = (y * w + x) * 4;
+        o[j] = prev[j]; o[j + 1] = prev[j + 1]; o[j + 2] = prev[j + 2];
+      }
+    }
+    state.prev = new Uint8ClampedArray(o);
+    return state;
+  }
+
+  // ---------------------------------------------------------------- files (spec §15)
+
+  /** An RGBA image as SVG text: one rectangle per area of one color (spec §15.1). */
+  function toSVG(image) {
+    var w = image.width, h = image.height, d = image.data, rects = [], open = {};
+    for (var y = 0; y < h; y++) {
+      var next = {}, x = 0;
+      while (x < w) {
+        var i = (y * w + x) * 4;
+        if (d[i + 3] < 128) { x++; continue; }
+        var r = d[i], g = d[i + 1], b = d[i + 2], x0 = x;
+        for (x++; x < w; x++) {
+          var j = (y * w + x) * 4;
+          if (d[j + 3] < 128 || d[j] !== r || d[j + 1] !== g || d[j + 2] !== b) break;
+        }
+        var col = toHex([r, g, b]), R = open[x0];
+        if (R && R.w === x - x0 && R.c === col) R.h++;
+        else rects.push(R = { x: x0, y: y, w: x - x0, h: 1, c: col });
+        next[x0] = R;
+      }
+      open = next;
+    }
+    // rectangles are created top to bottom, left to right: already in the spec's order
+    var out = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h +
+      '" shape-rendering="crispEdges">'];
+    for (var k = 0; k < rects.length; k++) {
+      var q = rects[k];
+      out.push('<rect x="' + q.x + '" y="' + q.y + '" width="' + q.w + '" height="' + q.h + '" fill="' + q.c + '"/>');
+    }
+    out.push('</svg>');
+    return out.join('\n') + '\n';
+  }
+
+  /** A palette as a GIMP (`gpl`) or Lospec (`hex`) file (spec §15.2). */
+  function paletteFile(colors, format) {
+    var rgb = colors.map(parseColor);
+    if (format === 'hex') return rgb.map(function (c) { return toHex(c).slice(1) + '\n'; }).join('');
+    var p3 = function (v) { return String(v).padStart(3, ' '); };
+    return 'GIMP Palette\nName: OpenDither\n#\n' + rgb.map(function (c) {
+      return p3(c[0]) + ' ' + p3(c[1]) + ' ' + p3(c[2]) + '\t' + toHex(c) + '\n';
+    }).join('');
+  }
+
+  /** The colors of a palette file (GIMP .gpl, Lospec .hex, paint.net .txt), as "#rrggbb" (spec §15.2). */
+  function readPaletteFile(text) {
+    var lines = String(text).split('\n').map(function (l) { return l.replace(SPACES, ''); });
+    var first = lines.filter(Boolean)[0], out = [], m, i;
+    if (first === 'GIMP Palette') {
+      for (i = lines.indexOf(first) + 1; i < lines.length && out.length < 256; i++) {
+        if ((m = /^([0-9]+)[ \t]+([0-9]+)[ \t]+([0-9]+)/.exec(lines[i]))) {
+          out.push(toHex([Math.min(+m[1], 255), Math.min(+m[2], 255), Math.min(+m[3], 255)]));
+        }
+      }
+    } else {
+      for (i = 0; i < lines.length && out.length < 256; i++) {
+        var l = lines[i];
+        if (!l || l[0] === ';') continue;
+        if (l[0] === '#') l = l.slice(1);
+        if (/^[0-9a-fA-F]{8}$/.test(l)) l = l.slice(2);
+        if (/^[0-9a-fA-F]{6}$/.test(l)) out.push('#' + l.toLowerCase());
+      }
+    }
+    if (!out.length) throw new Error('OpenDither: no colors in this palette file');
+    return out;
   }
 
   /** Browser helper: dither an <img>, <canvas>, ImageBitmap or <video> frame, returns a new canvas. */
@@ -1124,6 +1319,12 @@
     dither: dither,
     ditherToCanvas: ditherToCanvas,
     normalizeSettings: normalizeSettings,
+    recipeAt: recipeAt,
+    duration: duration,
+    steady: steady,
+    toSVG: toSVG,
+    paletteFile: paletteFile,
+    readPaletteFile: readPaletteFile,
     resolvePalette: resolvePalette,
     parseColor: parseColor,
     toHex: toHex,

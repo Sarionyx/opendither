@@ -1,8 +1,9 @@
 """End-to-end test: the Python and Rust command-line tools must write the same files.
 
 Runs both CLIs on the same input files with the same arguments (looks, recipe files, ASCII text,
-palettes, export scale, animated GIF, folders, --save-recipe) and compares what they write: the
-pixels of every image, every frame of a GIF, text files byte for byte and recipe files as JSON.
+palettes, export scale, animated GIF, keyframes, steady, SVG, palette files, folders, --save-recipe)
+and compares what they write: the pixels of every image, every frame of a GIF and its delay, text,
+SVG and palette files byte for byte and recipe files as JSON.
 
     python spec/tools/check_cli_parity.py PATH_TO_RUST_opendither-cli
 
@@ -27,6 +28,14 @@ RUNS = [
     ["-a", "bayer-4", "--scale", "2", "--adaptive", "6", "-m", "rgb", "-o", "{out}/g.bmp"],
     ["-l", "pocket-console", "-o", "{out}/anim.gif", "{inp}/anim.gif"],
     ["-a", "blue-noise", "--format", "png", "-o", "{out}/folder", "{inp}/batch"],
+    # v0.5.0: keyframes on a still and on a GIF, steady and boil, SVG, palette files
+    ["-r", "{inp}/keyframes.json", "--fps", "10", "-o", "{out}/kf.gif", "{inp}/photo.png"],
+    ["-r", "{inp}/keyframes.json", "--steady", "6", "--boil", "-a", "random", "-o", "{out}/steady.gif", "{inp}/anim.gif"],
+    ["-a", "bayer-4", "--palette-file", "{inp}/colors.gpl", "--save-palette", "{out}/used.hex", "-o", "{out}/v.svg",
+     "{inp}/photo.png"],
+    ["-m", "rgb", "--palette-file", "{inp}/colors.hex", "--save-palette", "{out}/used.gpl", "-o", "{out}/h.png",
+     "{inp}/photo.png"],
+    ["-l", "newspaper", "--export-scale", "2", "-o", "{out}/w.svg"],
 ]
 
 
@@ -39,6 +48,13 @@ def make_inputs(d):
     (d / "batch").mkdir()
     for i in range(2):
         Image.fromarray(np.rot90(img, i * 2).copy()).save(d / "batch" / f"p{i}.png")
+    (d / "keyframes.json").write_text(json.dumps({
+        "algorithm": "atkinson", "palette": "sunset", "colorMode": "rgb", "loop": True,
+        "layers": [{"select": "group", "colors": ["#ff0000", "#00ff00", "#0000ff"], "group": 2, "recipe": {"look": "newspaper"}}],
+        "keyframes": [{"time": 0.4, "ease": "ease-in-out", "set": {"scale": 5, "contrast": 60}},
+                      {"time": 0.8, "ease": "step", "set": {"algorithm": "bayer-4", "invert": True}}]}))
+    (d / "colors.gpl").write_text("GIMP Palette\nName: test\n#\n 20  20  40\tnight\n240 200 120\tsand\n200 60 60\tred\n")
+    (d / "colors.hex").write_text("1a1c2c\n5d275d\nb13e53\nef7d57\nffcd75\na7f070\n")
     (d / "recipe.json").write_text(json.dumps({"algorithm": "riemersma", "palette": "sunset", "colorMode": "rgb",
                                                "layers": [{"select": "edge", "min": 30, "recipe": {"ascii": True}}],
                                                "then": [{"algorithm": "bayer-2", "palette": "cga"}]}))
@@ -57,16 +73,16 @@ def run(cmd, inp, out):
 
 def frames(path):
     with Image.open(path) as im:
-        return [np.asarray(f.convert("RGBA")) for f in ImageSequence.Iterator(im)]
+        return [(np.asarray(f.convert("RGBA")), f.info.get("duration")) for f in ImageSequence.Iterator(im)]
 
 
 def same(a, b):
     if a.suffix == ".json":
         return json.loads(a.read_text()) == json.loads(b.read_text())
-    if a.suffix == ".txt":
+    if a.suffix in (".txt", ".svg", ".gpl", ".hex"):
         return a.read_bytes() == b.read_bytes()
     fa, fb = frames(a), frames(b)
-    return len(fa) == len(fb) and all(x.shape == y.shape and (x == y).all() for x, y in zip(fa, fb))
+    return len(fa) == len(fb) and all(x.shape == y.shape and (x == y).all() and da == db for (x, da), (y, db) in zip(fa, fb))
 
 
 def main():

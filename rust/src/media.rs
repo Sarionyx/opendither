@@ -46,11 +46,13 @@ pub struct Anim {
     pub amount: f64,
     pub bpm: f64,
     pub boil: bool,
+    /// steady frames, 0-64 (spec §14.3)
+    pub steady: f64,
 }
 
 impl Default for Anim {
     fn default() -> Self {
-        Anim { driver: Driver::Off, target: "scale".into(), amount: 0.6, bpm: 120.0, boil: false }
+        Anim { driver: Driver::Off, target: "scale".into(), amount: 0.6, bpm: 120.0, boil: false, steady: 0.0 }
     }
 }
 
@@ -60,16 +62,62 @@ impl Anim {
     }
 }
 
+/// Whether the recipe or the animation settings change over time.
+pub fn moves(recipe: &Value, anim: &Anim) -> bool {
+    !engine::normalize(recipe).keyframes.is_empty() || anim.active()
+}
+
+/// The cell size of steady frames for this frame recipe (spec §14.3).
+pub fn steady_cell(recipe: &Value) -> usize {
+    let r = engine::normalize(recipe);
+    if r.ascii { 8 * r.scale } else { r.scale }
+}
+
+/// Frame times of an animation made from a still image: `duration` seconds (default: up to the last
+/// keyframe) at `fps`. Without loop the last keyframe gets its own frame.
+pub fn animation_times(recipe: &Value, fps: f64, duration: Option<f64>) -> Vec<f64> {
+    let r = engine::normalize(recipe);
+    let d = duration.unwrap_or_else(|| r.keyframes.last().map_or(0.0, |k| k.time)).max(0.0);
+    let n = (round(d * fps) as i64 + if r.looped { 0 } else { 1 }).max(1) as usize;
+    (0..n).map(|i| i as f64 / fps).collect()
+}
+
+/// Renders the frames of an animation in order: keyframes, sound or beat, boil, then steady (spec §14).
+pub struct Animator<'a> {
+    recipe: &'a Value,
+    anim: &'a Anim,
+    levels: Vec<f64>,
+    steady: engine::Steady,
+    n: u64,
+}
+
+impl<'a> Animator<'a> {
+    pub fn new(recipe: &'a Value, anim: &'a Anim, levels: Vec<f64>) -> Self {
+        Animator { recipe, anim, levels, steady: engine::Steady::new(), n: 0 }
+    }
+
+    pub fn render(&mut self, image: &Image, t: f64) -> Result<engine::DitherResult, String> {
+        let level = match self.anim.driver {
+            Driver::Pulse => pulse(t, self.anim.bpm),
+            Driver::Media if !self.levels.is_empty() => self.levels[(self.n as usize).min(self.levels.len() - 1)],
+            _ => 0.0,
+        };
+        let rec = animate(self.recipe, self.anim, level, self.n, t);
+        let mut res = engine::dither(image, &rec)?;
+        self.steady.apply(image, &mut res.image, steady_cell(&rec), self.anim.steady);
+        self.n += 1;
+        Ok(res)
+    }
+}
+
 fn round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
-/// The recipe for one frame: `level` (0-1) moves the target, boil changes the seed every frame.
-pub fn animate(recipe: &Value, anim: &Anim, level: f64, frame: u64) -> Value {
-    if !anim.active() {
-        return recipe.clone();
-    }
-    let mut v = engine::normalize(recipe).to_json();
+/// The recipe for frame `frame` at `t` seconds (spec §14): the keyframes at `t`, then `level` (0-1)
+/// moves the target, then boil changes the seed.
+pub fn animate(recipe: &Value, anim: &Anim, level: f64, frame: u64, t: f64) -> Value {
+    let mut v = engine::recipe_at(recipe, t).to_json();
     let l = level * anim.amount;
     let f = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
     if anim.driver != Driver::Off {
@@ -377,14 +425,10 @@ pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_sid
     let keep_audio = info.audio && !dst.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif"));
     let mut frames = Frames::file(src, w, h, info.fps)?;
     let mut enc = Encoder::new(dst, w, h, info.fps, keep_audio.then_some(src), export_scale)?;
+    let mut animator = Animator::new(recipe, anim, levels);
     let mut n = 0usize;
     while let Some(frame) = frames.next_frame() {
-        let level = match anim.driver {
-            Driver::Pulse => pulse(n as f64 / info.fps, anim.bpm),
-            Driver::Media if !levels.is_empty() => levels[n.min(levels.len() - 1)],
-            _ => 0.0,
-        };
-        let res = match engine::dither(&frame, &animate(recipe, anim, level, n as u64)) {
+        let res = match animator.render(&frame, n as f64 / info.fps) {
             Ok(r) => r,
             Err(e) => { enc.abort(); return Err(e); }
         };
@@ -401,6 +445,23 @@ pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_sid
     }
     enc.finish()?;
     Ok(n)
+}
+
+/// An animation of a still image into a video file (spec §14). Returns the number of frames.
+pub fn render_still(img: &Image, dst: &Path, recipe: &Value, anim: &Anim, fps: f64, duration: Option<f64>,
+                    export_scale: usize) -> Result<usize, String> {
+    let mut enc = Encoder::new(dst, img.width, img.height, fps, None, export_scale)?;
+    let mut animator = Animator::new(recipe, anim, Vec::new());
+    let times = animation_times(recipe, fps, duration);
+    for &t in &times {
+        let done = animator.render(img, t).and_then(|res| enc.write(&res.image));
+        if let Err(e) = done {
+            enc.abort();
+            return Err(e);
+        }
+    }
+    enc.finish()?;
+    Ok(times.len())
 }
 
 // ------------------------------------------------------------------ live sources (desktop app)
@@ -650,14 +711,19 @@ mod tests {
     #[test]
     fn animate_matches_the_other_apps() {
         let base = json!({"algorithm": "bayer-4", "scale": 2, "seed": 5});
-        assert_eq!(animate(&base, &Anim::default(), 1.0, 3), base);
+        assert_eq!(animate(&base, &Anim::default(), 1.0, 3, 0.0), engine::normalize(&base).to_json());
         let a = Anim { driver: Driver::Pulse, amount: 1.0, boil: true, ..Anim::default() };
-        let r = animate(&base, &a, 1.0, 3);
+        let r = animate(&base, &a, 1.0, 3, 0.0);
         assert_eq!((r["scale"].as_f64(), r["seed"].as_i64()), (Some(17.0), Some(8)));
         let a = Anim { driver: Driver::Mic, target: "lowpoly".into(), amount: 0.5, ..Anim::default() };
-        assert_eq!(animate(&base, &a, 0.02, 0)["lowpoly"].as_f64(), Some(0.0));
+        assert_eq!(animate(&base, &a, 0.02, 0, 0.0)["lowpoly"].as_f64(), Some(0.0));
         let a = Anim { driver: Driver::Mic, target: "invert".into(), amount: 1.0, ..Anim::default() };
-        assert_eq!(animate(&base, &a, 0.9, 0)["invert"], json!(true));
+        assert_eq!(animate(&base, &a, 0.9, 0, 0.0)["invert"], json!(true));
+        // keyframes come first, then the driver moves the value
+        let k = json!({"scale": 2, "keyframes": [{"time": 2, "set": {"scale": 10}}]});
+        assert_eq!(animate(&k, &Anim::default(), 0.0, 0, 1.0)["scale"].as_f64(), Some(6.0));
+        assert_eq!(animation_times(&k, 2.0, None), vec![0.0, 0.5, 1.0, 1.5, 2.0]);
+        assert_eq!(animation_times(&json!({"loop": true, "keyframes": [{"time": 1}]}), 2.0, None), vec![0.0, 0.5]);
         assert!((pulse(0.25, 120.0) - (-2.5f64).exp()).abs() < 1e-12);
         assert_eq!(smooth(0.2, 0.9), 0.9);
         assert!((smooth(0.9, 0.0) - 0.792).abs() < 1e-12);

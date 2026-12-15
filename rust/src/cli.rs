@@ -16,6 +16,7 @@ Dither images from the command line. Settings mirror the OpenDither recipe forma
   -l, --look ID         start from a ready-made look (see --list)
   -a, --algorithm ID    dithering algorithm (see --list)
   -p, --palette P       preset id or colors, e.g. '#000,#fff'
+      --palette-file F  read the palette from a GIMP .gpl, Lospec .hex or paint.net .txt file
   -m, --color-mode M    luminance, rgb or original (keep the image's colors: pixelate)
   -s, --scale N         pixel size (1-64)
       --strength X      diffusion / spread amount, 0-2 (1 = 100%)
@@ -30,6 +31,7 @@ Dither images from the command line. Settings mirror the OpenDither recipe forma
       --export-scale N  upscale the output N times (nearest neighbour)
       --format EXT      output format when writing to a folder (default png, gif for animations)
       --save-recipe F   write the effective recipe to this JSON file
+      --save-palette F  write the palette of the last image to a .gpl or .hex file
       --list            list algorithms, looks and palettes
       --version         show the version
 
@@ -42,8 +44,14 @@ Video (needs FFmpeg; without it, a video command says how to install it): .mp4 .
       --amount X        how far --react moves it, 0-1 (default 0.6)
       --bpm X           tempo of --react pulse (default 120)
       --boil            new seed every frame (noise and glitch styles shimmer)
+      --steady X        keep the dots still where the picture does not change, 0-64 (how much change
+                        is ignored; 0 = off)
+      --fps X           frame rate when a still image becomes an animation (default 25)
+      --duration S      seconds of animation from a still image (default: up to the last keyframe)
 
-Animated GIFs keep every frame when the output is .gif.";
+Animated GIFs keep every frame when the output is .gif. A still image whose recipe has keyframes (or
+with --duration) becomes an animation when the output is .gif or a video. Write .svg for vector
+output.";
 
 /// Runs the CLI and returns the process exit code.
 pub fn run(args: Vec<String>) -> i32 {
@@ -62,6 +70,7 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     let (mut output, mut recipe_file, mut format, mut save_recipe) = (None, None, None, None);
     let mut export_scale = 1usize;
     let (mut anim, mut max_size) = (Anim::default(), 0usize);
+    let (mut fps, mut duration, mut save_palette) = (25.0f64, None::<f64>, None::<String>);
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
@@ -109,6 +118,16 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
             "--amount" => anim.amount = value(&a)?.parse().map_err(|_| "--amount needs a number")?,
             "--bpm" => anim.bpm = value(&a)?.parse().map_err(|_| "--bpm needs a number")?,
             "--boil" => anim.boil = true,
+            "--steady" => anim.steady = value(&a)?.parse().map_err(|_| "--steady needs a number")?,
+            "--fps" => fps = value(&a)?.parse().ok().filter(|f: &f64| *f > 0.0 && f.is_finite()).ok_or("--fps needs a positive number")?,
+            "--duration" => duration = Some(value(&a)?.parse().map_err(|_| "--duration needs a number")?),
+            "--save-palette" => save_palette = Some(value(&a)?),
+            "--palette-file" => {
+                let f = value(&a)?;
+                let bytes = std::fs::read(&f).map_err(|e| format!("{f}: {e}"))?;
+                let colors = engine::read_palette_file(&String::from_utf8_lossy(&bytes)).map_err(|e| format!("{f}: {e}"))?;
+                recipe.insert("palette".into(), json!(colors));
+            }
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option {s} (see --help)")),
             _ => inputs.push(a),
         }
@@ -141,6 +160,7 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let mut failed = 0;
+    let mut palette: Vec<String> = Vec::new();
     for f in &files {
         if media::is_video(f) {
             let ext = format.clone().unwrap_or_else(|| "mp4".into());
@@ -181,11 +201,23 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
             (None, None) => f.with_file_name(format!("{stem}-dithered.{ext}")),
             (Some(d), _) => d.join(format!("{stem}-dithered.{ext}")),
         };
-        let done = if animated && dst.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif")) {
-            dither_gif(f, &dst, &recipe, export_scale).map(|(n, ms)| format!("{n} frames, {ms:.0} ms"))
+        let to_gif = dst.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif"));
+        let still_anim = !animated && (to_gif || media::is_video(&dst))
+            && (duration.is_some() || !engine::normalize(&recipe).keyframes.is_empty());
+        let done = if animated && to_gif {
+            dither_gif(f, &dst, &recipe, &anim, export_scale).map(|(n, ms, pal)| {
+                palette = pal;
+                format!("{n} frames, {ms:.0} ms")
+            })
+        } else if still_anim {
+            io::load(f).and_then(|img| animate_still(&img, &dst, &recipe, &anim, fps, duration, export_scale)).map(|(n, pal)| {
+                palette = pal;
+                format!("{n} frames")
+            })
         } else {
             io::load(f).and_then(|img| engine::dither(&img, &recipe)).and_then(|res: DitherResult| {
                 io::save(&res, &dst, export_scale)?;
+                palette = res.palette.clone();
                 Ok(format!("{}x{}, {} colors, {:.0} ms", res.image.width, res.image.height, res.palette.len(), res.ms))
             })
         };
@@ -200,6 +232,15 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     if let Some(path) = save_recipe {
         let text = serde_json::to_string_pretty(&engine::normalize(&recipe).to_json()).unwrap();
         std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))?;
+    }
+    if let Some(path) = save_palette {
+        if palette.is_empty() {
+            eprintln!("opendither: no palette to save (original colors have none)");
+            return Ok(1);
+        }
+        let rgb: Vec<[u8; 3]> = palette.iter().filter_map(|c| engine::parse_hex(c).ok()).collect();
+        let hex = Path::new(&path).extension().map_or(false, |e| e.eq_ignore_ascii_case("hex"));
+        std::fs::write(&path, engine::palette_file(&rgb, if hex { "hex" } else { "gpl" })).map_err(|e| format!("{path}: {e}"))?;
     }
     Ok(if failed > 0 { 1 } else { 0 })
 }
@@ -254,14 +295,16 @@ fn is_animated_gif(path: &Path) -> bool {
     dec.into_frames().take(2).count() > 1
 }
 
-/// Dithers every frame of an animated GIF, keeping frame delays and looping.
-fn dither_gif(src: &Path, dst: &Path, recipe: &Value, scale: usize) -> Result<(usize, f64), String> {
-    use image::{codecs::gif::{GifDecoder, GifEncoder, Repeat}, AnimationDecoder, Frame};
+/// Dithers every frame of an animated GIF, keeping frame delays and looping; keyframes, boil and steady
+/// follow the frames' times (spec §14). Returns (frames, milliseconds, last palette).
+fn dither_gif(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, scale: usize) -> Result<(usize, f64, Vec<String>), String> {
+    use image::{codecs::gif::GifDecoder, AnimationDecoder};
     let file = std::fs::File::open(src).map_err(|e| e.to_string())?;
     let frames = GifDecoder::new(std::io::BufReader::new(file)).map_err(|e| e.to_string())?
         .into_frames().collect_frames().map_err(|e| e.to_string())?;
     let mut out = Vec::with_capacity(frames.len());
-    let mut total = 0.0;
+    let (mut total, mut t, mut palette) = (0.0, 0.0, Vec::new());
+    let mut animator = media::Animator::new(recipe, anim, Vec::new());
     for fr in frames {
         let delay = fr.delay();
         let buf = fr.into_buffer();
@@ -269,16 +312,56 @@ fn dither_gif(src: &Path, dst: &Path, recipe: &Value, scale: usize) -> Result<(u
             return Err("frame is too large".into());
         }
         let img = engine::Image { width: buf.width() as usize, height: buf.height() as usize, data: buf.into_raw() };
-        let res = engine::dither(&img, recipe)?;
+        let res = animator.render(&img, t)?;
+        let (num, den) = delay.numer_denom_ms();
+        t += num as f64 / den as f64 / 1000.0;
         total += res.ms;
-        let big = io::upscale(&res.image, scale);
-        let rgba = image::RgbaImage::from_raw(big.width as u32, big.height as u32, big.data).ok_or("bad frame")?;
-        out.push(Frame::from_parts(rgba, 0, 0, delay));
+        palette = res.palette.clone();
+        out.push((io::upscale(&res.image, scale), delay));
     }
     let n = out.len();
+    write_gif(dst, out)?;
+    Ok((n, total, palette))
+}
+
+fn write_gif(dst: &Path, frames: Vec<(engine::Image, image::Delay)>) -> Result<(), String> {
+    use image::{codecs::gif::{GifEncoder, Repeat}, Frame};
     let file = std::fs::File::create(dst).map_err(|e| e.to_string())?;
     let mut enc = GifEncoder::new(std::io::BufWriter::new(file));
     enc.set_repeat(Repeat::Infinite).map_err(|e| e.to_string())?;
-    enc.encode_frames(out).map_err(|e| e.to_string())?;
-    Ok((n, total))
+    // identical frames in a row become one longer frame, like Pillow writes them for the Python CLI
+    let mut merged: Vec<(engine::Image, f64)> = Vec::new();
+    for (img, delay) in frames {
+        let (num, den) = delay.numer_denom_ms();
+        let ms = num as f64 / den as f64;
+        match merged.last_mut() {
+            Some((last, d)) if last.data == img.data => *d += ms,
+            _ => merged.push((img, ms)),
+        }
+    }
+    let frames: Result<Vec<Frame>, String> = merged.into_iter().map(|(img, ms)| {
+        let rgba = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.data).ok_or("bad frame")?;
+        Ok(Frame::from_parts(rgba, 0, 0, image::Delay::from_numer_denom_ms(ms.round() as u32, 1)))
+    }).collect();
+    enc.encode_frames(frames?).map_err(|e| e.to_string())
+}
+
+/// A still image with keyframes (or --duration) becomes an animated GIF or a video (spec §14).
+fn animate_still(img: &engine::Image, dst: &Path, recipe: &Value, anim: &Anim, fps: f64, duration: Option<f64>,
+                 scale: usize) -> Result<(usize, Vec<String>), String> {
+    if media::is_video(dst) {
+        return media::render_still(img, dst, recipe, anim, fps, duration, scale).map(|n| (n, Vec::new()));
+    }
+    let mut animator = media::Animator::new(recipe, anim, Vec::new());
+    // GIF delays are in hundredths of a second, like the Python CLI's
+    let delay = image::Delay::from_numer_denom_ms((1000.0 / fps).round() as u32, 1);
+    let (mut frames, mut palette) = (Vec::new(), Vec::new());
+    for t in media::animation_times(recipe, fps, duration) {
+        let res = animator.render(img, t)?;
+        palette = res.palette.clone();
+        frames.push((io::upscale(&res.image, scale), delay));
+    }
+    let n = frames.len();
+    write_gif(dst, frames)?;
+    Ok((n, palette))
 }
