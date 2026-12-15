@@ -16,11 +16,13 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSpinBox, QTabBar, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
-from .. import ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings
+from .. import (ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings,
+               palette_file, read_palette_file)
 from ..core import resolve_palette, to_hex
 from ..video import SOURCES, TARGETS, VIDEO_EXT, has_ffmpeg
 from . import icons
 from .canvas import Canvas, Navigator
+from .keyframes import KeyframesPanel
 from .layers import LayersPanel
 from .media import MediaMixin
 from .theme import C
@@ -364,6 +366,8 @@ class MainWindow(MediaMixin, QMainWindow):
         # ---- Dither
         s = Section("Dither")
         self.algo_combo = QComboBox()
+        self.algo_combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.algo_combo.setMinimumContentsLength(10)
         model = self.algo_combo.model()
         group = None
         for a in ALGORITHMS:
@@ -451,7 +455,17 @@ class MainWindow(MediaMixin, QMainWindow):
         hex_btn = QPushButton("Edit Hex…")
         hex_btn.setProperty("small", True)
         hex_btn.clicked.connect(self.edit_hex)
+        imp_btn = QPushButton("Import…")
+        imp_btn.setProperty("small", True)
+        imp_btn.setToolTip("Read a palette file: GIMP .gpl, Lospec .hex or paint.net .txt")
+        imp_btn.clicked.connect(self.import_palette)
+        save_btn = QPushButton("Save…")
+        save_btn.setProperty("small", True)
+        save_btn.setToolTip("Save the palette as a GIMP .gpl or Lospec .hex file")
+        save_btn.clicked.connect(self.save_palette)
         bl.addWidget(self.keep_btn)
+        bl.addWidget(imp_btn)
+        bl.addWidget(save_btn)
         bl.addWidget(hex_btn)
         s.add_row(None, btns)
         self.f_adapt = SliderField("Adaptive", 0, 64, 1, 0, 0)
@@ -495,6 +509,30 @@ class MainWindow(MediaMixin, QMainWindow):
         self.boil.setToolTip("Noise, glitch and low-poly styles shimmer")
         self.boil.toggled.connect(lambda on: self.set_anim("boil", on))
         s.add_row("", self.boil)
+        self.f_steady = SliderField("Steady", 0, 16, 0.5, 1, 0)
+        self.f_steady.setToolTip("Keep the dots still where the picture does not change (0 = off). "
+                                 "Higher values ignore more change, like video noise.")
+        self.f_steady.valueChanged.connect(lambda val: self.set_anim("steady", val))
+        s.add_row(None, self.f_steady)
+        v.addWidget(s)
+
+        # ---- Keyframes
+        s = Section("Keyframes")
+        self.loop_check = QCheckBox("Loop")
+        self.loop_check.setToolTip("Repeat the keyframes: after the last one, start again from the first")
+        self.loop_check.toggled.connect(lambda on: self.set("loop", on))
+        self.kf_time = QLabel()
+        self.kf_time.setObjectName("hint")
+        lw = QWidget()
+        ll = QHBoxLayout(lw)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.addWidget(self.loop_check)
+        ll.addStretch(1)
+        ll.addWidget(self.kf_time)
+        s.add_row("", lw)
+        self.keyframes_panel = KeyframesPanel(lambda k: self.recipe()[k])
+        self.keyframes_panel.changed.connect(lambda kf: self.set("keyframes", kf))
+        s.add_row(None, self.keyframes_panel)
         v.addWidget(s)
 
         # ---- Output
@@ -585,6 +623,7 @@ class MainWindow(MediaMixin, QMainWindow):
         if self._syncing:
             return
         self.settings[key] = value
+        self._update_timer()
         self.sync()
         self.request_render()
 
@@ -640,6 +679,9 @@ class MainWindow(MediaMixin, QMainWindow):
             self.f_amount.set_value(a["amount"] * 100)
             self.f_bpm.set_value(a["bpm"])
             self.boil.setChecked(bool(a["boil"]))
+            self.f_steady.set_value(a["steady"])
+            self.loop_check.setChecked(bool(s.get("loop")))
+            self.keyframes_panel.set_state(s.get("keyframes") or [])
             on = a["source"] != "off"
             for w in (self.level_bar, self.level_label, self.anim_target, self.target_label, self.f_amount):
                 w.setVisible(on)
@@ -751,6 +793,39 @@ class MainWindow(MediaMixin, QMainWindow):
             self.sync()
             self.request_render()
 
+    def import_palette(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import Palette", self._last_dir(),
+                                              "Palette files (*.gpl *.hex *.txt);;All files (*)")
+        if not path:
+            return
+        try:
+            colors = read_palette_file(Path(path).read_text(encoding="utf-8", errors="replace"))
+        except (OSError, ValueError) as ex:
+            self._warn("Import Palette", f"Could not read {Path(path).name}:\n{ex}")
+            return
+        self.colors, self.preset_id = colors, None
+        self.settings["adaptive"] = 0
+        self.sync()
+        self.request_render()
+        self.statusBar().showMessage(f"Imported {len(colors)} colors from {Path(path).name}", 4000)
+
+    def save_palette(self):
+        colors = (self.extracted or []) if self.settings["adaptive"] else self.colors
+        if not colors:
+            self.statusBar().showMessage("No palette to save yet", 3000)
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "Save Palette", str(Path(self._last_dir()) / "palette.gpl"),
+                                              "GIMP palette (*.gpl);;Lospec hex (*.hex)")
+        if not path:
+            return
+        try:
+            Path(path).write_text(palette_file(colors, "hex" if path.lower().endswith(".hex") else "gpl"),
+                                  encoding="utf-8", newline="\n")
+        except OSError as ex:
+            self._warn("Save Palette", str(ex))
+            return
+        self.statusBar().showMessage(f"Saved {Path(path).name}", 4000)
+
     def reset_adjustments(self):
         for k in ("brightness", "contrast", "saturation", "gamma", "sharpen", "invert"):
             self.settings[k] = DEFAULTS[k]
@@ -769,6 +844,7 @@ class MainWindow(MediaMixin, QMainWindow):
         else:
             self.preset_id, self.colors = None, [to_hex(c) for c in resolve_palette(p)]
         self.settings = dict(DEFAULTS, **s)
+        self._update_timer()
         self.sync()
         self.request_render()
 
@@ -791,9 +867,12 @@ class MainWindow(MediaMixin, QMainWindow):
         if not (self.live or self.animating()):  # live sources render continuously: no flicker
             QTimer.singleShot(150, lambda: self.busy_label.setVisible(self._busy))
 
+        steady, amount = self.steady, self.anim["steady"]
+
         def work():
             try:
                 res = dither(img, rec)
+                steady.apply(img, res.image, rec, amount)  # renders run one at a time, in order
             except Exception as ex:  # report in the UI rather than crash the worker
                 res = ex
             self.renderDone.emit(job, res)
@@ -908,17 +987,21 @@ class MainWindow(MediaMixin, QMainWindow):
             self.statusBar().showMessage("Open an image first", 3000)
             return
         stem = Path(self.name).stem
-        images = "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif);;ASCII text (*.txt)"
+        images = "PNG (*.png);;WebP (*.webp);;JPEG (*.jpg *.jpeg);;BMP (*.bmp);;TIFF (*.tif);;SVG (*.svg);;ASCII text (*.txt)"
         video = self.live and self.live["kind"] == "video"
+        # a still image with keyframes can be saved as its animation
+        still_anim = not self.live and bool(self.settings.get("keyframes"))
+        moving = video or still_anim
         path, _ = QFileDialog.getSaveFileName(
-            self, "Export Video" if video else "Export Image",
-            str(Path(self._last_dir()) / f"{stem}-dithered.{'mp4' if video else 'png'}"),
-            ("MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif);;" + images.replace("PNG", "Current frame PNG", 1))
-            if video else images)
+            self, "Export Video" if video else "Export Animation" if still_anim else "Export Image",
+            str(Path(self._last_dir()) / f"{stem}-dithered.{'mp4' if video else 'gif' if still_anim else 'png'}"),
+            ("GIF (*.gif);;MP4 video (*.mp4);;WebM video (*.webm);;" if still_anim else "")
+            + ("MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif);;" if video else "")
+            + (images.replace("PNG", "Current frame PNG", 1) if moving else images))
         if not path:
             return
-        if video and Path(path).suffix.lower() in (".mp4", ".webm", ".gif", ".mov", ".mkv"):
-            self.export_video(path)
+        if moving and Path(path).suffix.lower() in (".mp4", ".webm", ".gif", ".mov", ".mkv"):
+            self.export_video(path) if video else self.export_still_animation(path)
             return
         res = self.full_result()
         kw = {"lossless": True} if path.lower().endswith(".webp") else {}
@@ -1105,5 +1188,6 @@ class MainWindow(MediaMixin, QMainWindow):
             self._stop_record()
         self.stop_live()
         self._stop_mic()
+        self._tick_timer.stop()  # keyframes keep it running on still images
         self._pool.shutdown(wait=False, cancel_futures=True)
         super().closeEvent(e)

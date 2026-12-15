@@ -39,6 +39,7 @@ TARGETS = {
     "invert": ("Flash (invert)", lambda v, L: (not v) if L > 0.5 else v),
 }
 SOURCES = {"off": "Off", "mic": "Microphone", "media": "Video sound", "pulse": "Pulse (BPM)"}
+STILL_FPS = 25  # frame rate of animations made from a still image
 DEFAULT_ANIM = {"source": "off", "target": "scale", "amount": 0.6, "bpm": 120, "boil": False, "steady": 0}
 
 
@@ -70,12 +71,6 @@ def animate(recipe, anim, level, frame, t=0.0):
     if anim.get("boil"):
         r["seed"] = int(r["seed"]) + frame
     return r
-
-
-def steady_cell(recipe):
-    """The cell size of steady frames for this frame recipe (spec §14.3)."""
-    r = normalize_settings(recipe)
-    return 8 * r["scale"] if r["ascii"] else r["scale"]
 
 
 def moves(recipe, anim=None):
@@ -110,7 +105,7 @@ class Animator:
             level = 0.0
         rec = animate(self.recipe, self.anim, level, self.n, t)
         res = dither(image, rec)
-        self.steady.apply(image, res.image, steady_cell(rec), self.anim.get("steady", 0))
+        self.steady.apply(image, res.image, rec, self.anim.get("steady", 0))
         self.n += 1
         return res
 

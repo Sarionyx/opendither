@@ -19,8 +19,9 @@ except ImportError:  # a system without Qt Multimedia libraries: images still wo
     QMediaPlayer = None
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QProgressDialog
 
-from .. import ENGINE
+from .. import ENGINE, Steady
 from .. import video as V
+from ..core import duration
 
 RECORD_FPS = 30
 LEVEL_FPS = 30  # video-sound levels are sampled on this grid
@@ -48,6 +49,8 @@ class MediaMixin:
         self.anim = dict(V.DEFAULT_ANIM)
         self.level = 0.0
         self.frame = 0
+        self.t0 = time.monotonic()   # the clock of keyframes on still images and the camera
+        self.steady = Steady()
         self.live = None          # {"kind": "video"|"camera", ...}
         self.recorder = None
         self._mic = None
@@ -58,11 +61,24 @@ class MediaMixin:
 
     # ---------------------------------------------------------------- state
     def animating(self):
-        return self.anim["source"] != "off" or bool(self.anim["boil"])
+        return self.anim["source"] != "off" or bool(self.anim["boil"]) or bool(self.settings.get("keyframes"))
+
+    def anim_time(self):
+        """Seconds into the animation: the video's position, else the time since it started."""
+        if self.live and self.live["kind"] == "video":
+            return self.live["player"].position() / 1000
+        t = time.monotonic() - self.t0
+        d = duration(self.settings)
+        if d > 0 and not self.settings.get("loop"):
+            t %= d + 1  # ponytail: the preview replays, holding the last keyframe for a second
+        return t
 
     def frame_recipe(self):
-        rec = V.animate(self.recipe(), self.anim, self.level, self.frame)
+        t = self.anim_time()
+        rec = V.animate(self.recipe(), self.anim, self.level, self.frame, t)
         self.frame += 1
+        if self.settings.get("keyframes"):
+            self.kf_time.setText(f"{t:.1f} s")
         return rec
 
     def _update_timer(self):
@@ -258,6 +274,8 @@ class MediaMixin:
             levels = self.live["levels"]
             raw = float(levels[int(self.live["player"].position() / 1000 * LEVEL_FPS) % len(levels)])
         self.level = V.smooth(self.level, raw)
+        if not self.settings.get("keyframes"):
+            self.kf_time.setText("")
         self.level_bar.setValue(int(self.level * 100))
         playing = self.live and (self.live["kind"] == "camera" or
                                  self.live["player"].playbackState() == QMediaPlayer.PlayingState)
@@ -320,6 +338,27 @@ class MediaMixin:
             self.statusBar().showMessage(f"Saved {Path(r['path']).name} ({r['n']} frames)", 5000)
         except (OSError, RuntimeError) as ex:
             self._warn("Record", str(ex))
+
+    # ---------------------------------------------------------------- a still image's keyframes, as a GIF or a video
+    def export_still_animation(self, path):
+        if not self._need_ffmpeg():
+            return
+        anim = dict(self.anim)
+        if anim["source"] == "mic":
+            anim["source"] = "off"
+        src, rec, scale = self.src, self.recipe(), self.export_scale
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage("Rendering the animation…")
+
+        def finished(r):
+            QApplication.restoreOverrideCursor()
+            if isinstance(r, Exception):
+                self._warn("Export Animation", str(r))
+            else:
+                self.statusBar().showMessage(f"Exported {Path(path).name} ({r} frames)", 5000)
+
+        # ponytail: GIFs go through FFmpeg too, like recordings; no progress bar for these short clips
+        self._run(lambda: V.render_still(src, path, rec, anim, V.STILL_FPS, None, scale), finished)
 
     # ---------------------------------------------------------------- video export (offline, every frame, with sound)
     def export_video(self, path):

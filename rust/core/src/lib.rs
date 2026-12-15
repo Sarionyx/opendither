@@ -1649,7 +1649,7 @@ pub fn dither(img: &Image, recipe: &Value) -> Result<DitherResult, String> {
 /// in order.
 #[derive(Default)]
 pub struct Steady {
-    key: Option<(usize, usize, usize)>,
+    key: Option<(usize, usize, String)>,
     reference: Vec<f64>,
     prev: Vec<u8>,
 }
@@ -1659,14 +1659,18 @@ impl Steady {
         Self::default()
     }
 
-    /// `cell`: the frame recipe's scale (8 * scale with ascii); `amount`: the steady setting (0 = off).
-    pub fn apply(&mut self, src: &Image, out: &mut Image, cell: usize, amount: f64) {
+    /// `recipe`: the frame's recipe; `amount`: the steady setting (0 = off).
+    pub fn apply(&mut self, src: &Image, out: &mut Image, recipe: &Value, amount: f64) {
         let amount = clamp(if amount.is_finite() { amount } else { 0.0 }, 0.0, 64.0);
-        let cell = cell.max(1);
         if amount <= 0.0 {
             self.key = None;
             return;
         }
+        let r = normalize(recipe);
+        let cell = if r.ascii { 8 * r.scale } else { r.scale }.max(1);
+        let mut look = r.to_json();
+        look["seed"] = json!(0);
+        let key = (src.width, src.height, look.to_string());
         let (w, h) = (src.width, src.height);
         let (cw, ch) = (w.div_ceil(cell), h.div_ceil(cell));
         let mut sums = vec![0.0f64; cw * ch * 3];
@@ -1681,8 +1685,8 @@ impl Steady {
                 n[c] += 1.0;
             }
         }
-        if self.key != Some((w, h, cell)) || self.prev.len() != out.data.len() {
-            self.key = Some((w, h, cell));
+        if self.key.as_ref() != Some(&key) || self.prev.len() != out.data.len() {
+            self.key = Some(key);
             self.reference = sums;
             self.prev = out.data.clone();
             return;

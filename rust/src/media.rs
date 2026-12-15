@@ -67,12 +67,6 @@ pub fn moves(recipe: &Value, anim: &Anim) -> bool {
     !engine::normalize(recipe).keyframes.is_empty() || anim.active()
 }
 
-/// The cell size of steady frames for this frame recipe (spec §14.3).
-pub fn steady_cell(recipe: &Value) -> usize {
-    let r = engine::normalize(recipe);
-    if r.ascii { 8 * r.scale } else { r.scale }
-}
-
 /// Frame times of an animation made from a still image: `duration` seconds (default: up to the last
 /// keyframe) at `fps`. Without loop the last keyframe gets its own frame.
 pub fn animation_times(recipe: &Value, fps: f64, duration: Option<f64>) -> Vec<f64> {
@@ -104,7 +98,7 @@ impl<'a> Animator<'a> {
         };
         let rec = animate(self.recipe, self.anim, level, self.n, t);
         let mut res = engine::dither(image, &rec)?;
-        self.steady.apply(image, &mut res.image, steady_cell(&rec), self.anim.steady);
+        self.steady.apply(image, &mut res.image, &rec, self.anim.steady);
         self.n += 1;
         Ok(res)
     }

@@ -162,7 +162,7 @@ def run_python(cases):
                     if c["boil"]:
                         rec["seed"] += k
                     res = od.dither(img, rec)
-                    steady.apply(img, res.image, 8 * rec["scale"] if rec["ascii"] else rec["scale"], c["steady"])
+                    steady.apply(img, res.image, rec, c["steady"])
                     digest.update(res.image.tobytes())
                 o = {"sha256": digest.hexdigest()}
             else:

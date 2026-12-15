@@ -128,7 +128,7 @@ function runSequence(img, seq) {
     const frame = frameOf(img, k), r = OD.recipeAt(seq.settings, k / FPS);
     if (seq.anim.boil) r.seed += k;
     const res = OD.dither(frame, r);
-    if (seq.anim.steady) state = OD.steady(state, frame, res, r.ascii ? 8 * r.scale : r.scale, seq.anim.steady);
+    if (seq.anim.steady) state = OD.steady(state, frame, res, r, seq.anim.steady);
     hash.update(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength));
   }
   return hash.digest('hex');

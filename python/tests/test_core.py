@@ -49,7 +49,7 @@ def test_matches_reference_sequences(seq):
             r["seed"] += k
         res = od.dither(frame, r)
         if seq["anim"].get("steady"):
-            steady.apply(frame, res.image, 8 * r["scale"] if r["ascii"] else r["scale"], seq["anim"]["steady"])
+            steady.apply(frame, res.image, r, seq["anim"]["steady"])
         digest.update(res.image.tobytes())
     assert digest.hexdigest() == seq["sha256"]
 
@@ -93,11 +93,14 @@ def test_steady_holds_still_cells_only():
     b[0, 0, :3] = 200  # only the top-left 2x2 cell changes
     st = od.Steady()
     first = np.full((4, 4, 4), 10, np.uint8)
-    st.apply(a, first, 2, 1)
+    st.apply(a, first, {"scale": 2}, 1)
     second = np.full((4, 4, 4), 99, np.uint8)
-    st.apply(b, second, 2, 1)
+    st.apply(b, second, {"scale": 2, "seed": 7}, 1)  # a new seed (boil) is held too
     assert second[0, 0, 0] == 99 and second[3, 3, 0] == 10 and second[3, 3, 3] == 99
-    assert od.Steady().apply(a, second.copy(), 2, 0)[3, 3, 0] == 10  # off: unchanged
+    assert od.Steady().apply(a, second.copy(), {"scale": 2}, 0)[3, 3, 0] == 10  # off: unchanged
+    third = np.full((4, 4, 4), 50, np.uint8)
+    st.apply(b, third, {"scale": 2, "invert": True}, 1)  # a new setting shows everywhere
+    assert (third == 50).all()
 
 
 def test_svg_and_palette_files():

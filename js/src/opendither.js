@@ -1196,11 +1196,13 @@
   /**
    * Keep the previous output where the source did not change. Call after rendering each frame, with
    * the state the previous call returned (null for the first frame); `out` is changed in place.
-   * `cell` is the frame recipe's scale (8 * scale with ascii), `amount` the steady setting (0 = off).
+   * `recipe` is the frame's recipe, `amount` the steady setting (0 = off). Spec §14.3.
    */
-  function steady(state, source, out, cell, amount) {
+  function steady(state, source, out, recipe, amount) {
     amount = clamp(num(amount, 0), 0, 64);
     if (amount <= 0) return null;
+    var r = normalizeSettings(recipe), cell = r.ascii ? 8 * r.scale : r.scale;
+    var look = JSON.stringify(Object.assign({}, r, { seed: 0 }));
     var w = source.width, h = source.height, d = source.data, o = out.data, x, y, c, k;
     var cw = Math.ceil(w / cell), ch = Math.ceil(h / cell);
     var sums = new Float64Array(cw * ch * 3), n = new Float64Array(cw * ch);
@@ -1212,8 +1214,8 @@
         n[c]++;
       }
     }
-    if (!state || state.width !== w || state.height !== h || state.cell !== cell) {
-      return { width: w, height: h, cell: cell, ref: sums, prev: new Uint8ClampedArray(o) };
+    if (!state || state.width !== w || state.height !== h || state.look !== look) {
+      return { width: w, height: h, look: look, ref: sums, prev: new Uint8ClampedArray(o) };
     }
     var held = new Uint8Array(cw * ch), ref = state.ref, prev = state.prev;
     for (c = 0; c < cw * ch; c++) {

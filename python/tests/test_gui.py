@@ -129,3 +129,69 @@ def test_help_menu_opens_releases_and_issues_in_the_browser(win, monkeypatch):
     win.a_updates.trigger()
     win.a_bug.trigger()
     assert opened == [window.RELEASES, window.NEW_ISSUE]
+
+
+def test_keyframes_layers_palette_files_and_svg(win, photo, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+    win.open_path(photo)
+    rendered(win)
+    # a keyframe row from the panel becomes a keyframe in the recipe, and the image animates
+    win.keyframes_panel._add()
+    assert win.recipe()["keyframes"] == [{"time": 1.0, "ease": "linear", "set": {"scale": 1}}]
+    win.keyframes_panel._edit(0, value=9)
+    win.keyframes_panel._edit(0, ease="step")
+    assert win.recipe()["keyframes"] == [{"time": 1.0, "ease": "step", "set": {"scale": 9}}]
+    assert win.animating() and win._tick_timer.isActive()
+    win.t0 -= 1.5  # 1.5 s in: past the step
+    assert win.frame_recipe()["scale"] == 9
+    win.set("loop", True)
+    assert win.frame_recipe()["scale"] == 1  # 1.5 s wraps to 0.5 s with loop
+    win.keyframes_panel._edit(0, key="algorithm")
+    assert win.recipe()["keyframes"][0]["set"] == {"algorithm": "floyd-steinberg"}
+    # detected colors are kept in the layers
+    win.layers_panel.count.setValue(3)
+    win.layers_panel._detect_colors()
+    layers = win.recipe()["layers"]
+    assert len(layers) == 3 and all(len(L["colors"]) == 3 for L in layers)
+    # palette files round-trip
+    (tmp_path / "p.hex").write_text("1a1c2c\n5d275d\nb13e53\n")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(tmp_path / "p.hex"), ""))
+    win.import_palette()
+    assert win.recipe()["palette"] == ["#1a1c2c", "#5d275d", "#b13e53"]
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "out.gpl"), ""))
+    win.save_palette()
+    assert od.read_palette_file((tmp_path / "out.gpl").read_text()) == ["#1a1c2c", "#5d275d", "#b13e53"]
+    # still image with keyframes: the export dialog offers the animation; SVG export of a frame
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(tmp_path / "out.svg"), ""))
+    win.export_dialog()
+    assert (tmp_path / "out.svg").read_text().startswith("<svg ")
+    assert not win.warnings
+
+
+def test_steady_keeps_still_parts_of_live_frames(win, photo):
+    win.open_path(photo)
+    win.set("algorithm", "random")
+    rendered(win)
+    win.set_anim("steady", 4)
+    win.set_anim("boil", True)
+    win.result = None
+    win.request_render()
+    first = rendered(win).image.copy()
+    win.result = None
+    win.request_render()  # boil: a new seed, but the picture did not change
+    assert (rendered(win).image == first).all()
+
+
+@pytest.mark.skipif(not __import__("opendither.video").video.has_ffmpeg(), reason="needs FFmpeg")
+def test_still_image_keyframes_export_as_an_animation(win, photo, tmp_path):
+    win.open_path(photo)
+    rendered(win)
+    win.set("keyframes", [{"time": 0.4, "set": {"scale": 4}}])
+    win.export_still_animation(str(tmp_path / "a.gif"))
+    end = time.monotonic() + 60
+    while win._jobs and time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    with Image.open(tmp_path / "a.gif") as im:
+        assert 2 <= im.n_frames <= 11  # 0.4 s at 25 fps plus the last keyframe; FFmpeg merges identical frames
+    assert not win.warnings

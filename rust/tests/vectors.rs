@@ -69,7 +69,7 @@ fn reproduces_reference_sequences() {
             }
             let mut res = engine::dither(&frame, &r.to_json()).unwrap();
             if amount > 0.0 {
-                steady.apply(&frame, &mut res.image, if r.ascii { 8 * r.scale } else { r.scale }, amount);
+                steady.apply(&frame, &mut res.image, &r.to_json(), amount);
             }
             digest.update(&res.image.data);
         }

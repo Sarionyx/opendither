@@ -17,7 +17,7 @@ for (const c of JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))) {
         const r = OD.recipeAt(c.recipe, k / c.fps);
         if (c.boil) r.seed += k;
         const res = OD.dither(img, r);
-        state = OD.steady(state, img, res, r.ascii ? 8 * r.scale : r.scale, c.steady);
+        state = OD.steady(state, img, res, r, c.steady);
         h.update(Buffer.from(res.data.buffer, res.data.byteOffset, res.data.byteLength));
       });
       out = { sha256: h.digest('hex') };

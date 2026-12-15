@@ -50,7 +50,7 @@ fn sequence(c: &Value, frames: &[Value], width: usize, height: usize) -> Value {
         }
         match engine::dither(&img, &r.to_json()) {
             Ok(mut res) => {
-                steady.apply(&img, &mut res.image, if r.ascii { 8 * r.scale } else { r.scale }, c["steady"].as_f64().unwrap_or(0.0));
+                steady.apply(&img, &mut res.image, &r.to_json(), c["steady"].as_f64().unwrap_or(0.0));
                 digest.update(&res.image.data);
             }
             Err(e) => return json!({"error": e}),

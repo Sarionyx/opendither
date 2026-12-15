@@ -556,8 +556,9 @@ The picture is divided into cells of `S × S` pixels, where `S = 8 * scale` if t
 `ascii`, else its `scale` (cells at the right and bottom edges may be smaller). For each cell, `sum`
 is the sum of the source frame's integer values per channel (R, G, B) over its `n` pixels.
 
-- On the first frame, or when the frame size or `S` changes, the output is the frame's own, and every
-  cell's **reference** becomes its `sum`.
+- On the first frame, or when the frame size changes, or the normalized frame recipe changes in any
+  key but `seed`, the output is the frame's own, and every cell's **reference** becomes its `sum`. (A
+  new setting or a keyframe shows everywhere at once; boil, which only changes the seed, is held.)
 - Otherwise a cell is **held** when `|sum - reference| ≤ steady * n` for all three channels: its
   pixels take the RGB of the previous output, and its reference does not change. Any other cell takes
   the new frame's pixels, and its reference becomes its `sum`. Alpha is always the new frame's.

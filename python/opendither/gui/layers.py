@@ -91,9 +91,11 @@ class LayersPanel(QWidget):
         self._edit(i, recipe=dict(self.layers[i].get("recipe") or {}, **patch))
 
     def _detect_colors(self):
-        k = self.count.value()
-        self._emit([{"select": "group", "groups": k, "group": g, "recipe": self.base_style(DETECT_STYLES[g])}
-                    for g in range(k)])
+        # the found colors are kept in the layers, so they follow those colors through a video (spec §13)
+        colors = self._group_colors(self.count.value())
+        k = len(colors) or self.count.value()
+        self._emit([{"select": "group", "groups": k, "group": g, "colors": colors,
+                     "recipe": self.base_style(DETECT_STYLES[g])} for g in range(k)])
 
     def _detect_tones(self):
         k = self.count.value()
@@ -153,7 +155,7 @@ class LayersPanel(QWidget):
         kind.setCurrentIndex(kind.findData(n["select"]))
         kind.activated.connect(lambda _i, c=kind: self._edit(
             i, select=c.currentData(), min=SELECT_RANGES.get(c.currentData(), (0, 255))[0],
-            max=SELECT_RANGES.get(c.currentData(), (0, 255))[1], groups=4, group=0))
+            max=SELECT_RANGES.get(c.currentData(), (0, 255))[1], groups=4, group=0, colors=[]))
         head.addWidget(kind, 1)
         rm = QPushButton("×")
         rm.setProperty("ghost", True)
@@ -172,11 +174,13 @@ class LayersPanel(QWidget):
             cnt.setValue(n["groups"])
             cnt.setToolTip("Number of color groups")
             cnt.setKeyboardTracking(False)
-            cnt.valueChanged.connect(lambda v: self._edit(i, groups=v, group=0))
+            fixed = bool(n["colors"])
+            cnt.valueChanged.connect(lambda v: self._edit(i, groups=v, group=0,
+                                                          colors=self._group_colors(v) if fixed else []))
             row.addWidget(cnt)
             sw = QWidget()
             flow = FlowLayout(sw, 3)
-            colors = self._group_colors(n["groups"])
+            colors = n["colors"] or self._group_colors(n["groups"])
             for k, c in enumerate(colors):
                 b = QPushButton()
                 b.setFixedSize(16, 16)

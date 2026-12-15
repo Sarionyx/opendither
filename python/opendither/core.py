@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import math
 import numbers
 import re
@@ -1078,11 +1079,15 @@ class Steady:
     def __init__(self):
         self.key = None
 
-    def apply(self, source, out, cell, amount):
+    def apply(self, source, out, recipe, amount):
+        """``recipe`` is the frame's recipe, ``amount`` the steady setting (0 = off)."""
         amount = _clamp(_num(amount, 0.0), 0.0, 64.0)
         if amount <= 0:
             self.key = None
             return out
+        r = normalize_settings(recipe)
+        cell = 8 * r["scale"] if r["ascii"] else r["scale"]
+        look = json.dumps({**r, "seed": 0}, sort_keys=True)
         src = _to_rgba(source)
         h, w = src.shape[:2]
         ch, cw = -(-h // cell), -(-w // cell)
@@ -1090,8 +1095,8 @@ class Steady:
         idx = (cy[:, None] * cw + cx[None, :]).ravel()
         sums = np.stack([np.bincount(idx, src[..., c].ravel().astype(np.float64), ch * cw) for c in range(3)], 1)
         n = np.bincount(idx, minlength=ch * cw).astype(np.float64)
-        if self.key != (w, h, cell):
-            self.key, self.ref, self.prev = (w, h, cell), sums, out.copy()
+        if self.key != (w, h, look):
+            self.key, self.ref, self.prev = (w, h, look), sums, out.copy()
             return out
         held = np.all(np.abs(sums - self.ref) <= (amount * n)[:, None], axis=1)
         self.ref[~held] = sums[~held]
