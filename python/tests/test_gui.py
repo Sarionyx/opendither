@@ -195,3 +195,68 @@ def test_still_image_keyframes_export_as_an_animation(win, photo, tmp_path):
     with Image.open(tmp_path / "a.gif") as im:
         assert 2 <= im.n_frames <= 11  # 0.4 s at 25 fps plus the last keyframe; FFmpeg merges identical frames
     assert not win.warnings
+
+
+def test_stacked_algorithms_undo_surprise_and_divider(win, photo):
+    win.open_path(photo)
+    rendered(win)
+    win.passes_panel._add()
+    win.passes_panel._add()
+    win._remember()
+    passes = win.settings["then"]
+    assert len(passes) == 2 and passes[0]["scale"] == 2 and passes[0]["algorithm"] != passes[1]["algorithm"]
+    win.passes_panel._move(0, 1)
+    assert win.settings["then"][1] == passes[0]
+    win.undo(-1)
+    assert [p["algorithm"] for p in win.settings["then"]] == [p["algorithm"] for p in passes]
+    win.undo(1)
+    assert win.settings["then"][1]["algorithm"] == passes[0]["algorithm"]
+    win.undo(-1)
+    win.undo(-1)
+    assert win.settings["then"] == []
+    win.set("audio", {"echo": 40})
+    win.surprise()
+    assert win.settings["audio"] == {"echo": 40}
+    rendered(win)
+    # the divider can be grabbed with the hand tool
+    win.set_compare(True)
+    r = win.canvas.image_rect()
+    assert win.canvas._near_split(r.x() + r.width() / 2) and not win.canvas._near_split(r.x())
+
+
+def test_gallery_previews_every_algorithm(win, photo):
+    from opendither.gui.gallery import Gallery
+
+    win.open_path(photo)
+    rendered(win)
+    g = Gallery("Algorithms", [(a["name"], a["group"], {"algorithm": a["id"]}, a["id"]) for a in od.ALGORITHMS], win.src, win)
+    while g._next < len(od.ALGORITHMS):
+        g._draw()
+    g.search.setText("atkinson")
+    shown = [i for i in range(g.list.count()) if not g.list.item(i).isHidden()]
+    assert len(shown) == 1
+    g._pick(g.list.item(shown[0]))
+    assert g.chosen == "atkinson"
+
+
+def test_sound_effects_play_next_to_the_muted_video(win, tmp_path):
+    from opendither import video as V
+    from opendither.gui import media
+
+    if not V.has_ffmpeg() or media.QMediaPlayer is None:
+        pytest.skip("needs ffmpeg and Qt Multimedia")
+    import subprocess
+    src = tmp_path / "clip.mp4"
+    subprocess.run([V.ffmpeg_path(), "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=64x48:d=1:r=10", "-f", "lavfi", "-i",
+                    "sine=d=1", "-pix_fmt", "yuv420p", str(src)], check=True)
+    win.open_path(src)
+    win.set("audio", {"bitcrush": 80})
+    end = time.monotonic() + 20
+    while not (win.live and win.live["wet"]) and time.monotonic() < end:
+        QApplication.processEvents()
+        time.sleep(0.01)
+    wet = win.live["wet"]
+    assert wet and win.live["out"].isMuted() and os.path.getsize(wet[1]) > 100_000
+    live = win.live
+    win.stop_live()
+    assert live["wet"] is None

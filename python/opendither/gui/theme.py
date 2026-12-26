@@ -56,6 +56,7 @@ QPushButton[primary="true"] { background: %(accent)s; border-color: %(accent)s; 
 QPushButton[primary="true"]:hover { background: %(accent_hi)s; border-color: %(accent_hi)s; }
 QPushButton[small="true"] { padding: 1px 8px; font-size: 8pt; }
 QPushButton[ghost="true"] { background: transparent; border-color: transparent; }
+QPushButton[glyph="true"] { padding: 2px 0; }
 QPushButton[ghost="true"]:hover { background: %(raised)s; border-color: #555; }
 QPushButton[seg="true"] { background: %(input)s; border: 1px solid #4a4a4a; border-radius: 0; color: %(dim)s; padding: 2px 6px; }
 QPushButton[seg="true"]:checked { background: #4a4a4a; color: #fff; }

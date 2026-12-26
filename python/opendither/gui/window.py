@@ -16,15 +16,17 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSpinBox, QTabBar, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
-from .. import (ALGORITHMS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings,
+from .. import (ALGORITHMS, AUDIO_EFFECTS, DEFAULTS, ENGINE, KERNELS, LOOKS, PALETTES, __version__, dither, find_palette, normalize_settings,
                palette_file, read_palette_file)
 from ..core import resolve_palette, to_hex
 from ..video import SOURCES, TARGETS, VIDEO_EXT, has_ffmpeg
 from . import icons
 from .canvas import Canvas, Navigator
+from .gallery import Gallery
 from .keyframes import KeyframesPanel
 from .layers import LayersPanel
 from .media import MediaMixin
+from .passes import PassesPanel
 from .theme import C
 from .widgets import FlowLayout, Section, Segmented, SliderField, SwatchBar, field_label
 
@@ -34,9 +36,11 @@ PROXY_PIXELS = 500_000  # preview size limit when numba is not installed (~1 s p
 IMAGE_FILTER = "Images and videos (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff " + \
     " ".join("*" + e for e in sorted(VIDEO_EXT)) + ")"
 SEEDED = {"random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "clouds", "block-noise", "line-noise",
-          "column-noise", "row-shift"}
+          "column-noise", "row-shift", "truchet", "cells", "marble", "brushed", "zebra", "column-shift", "block-shift",
+          "melt"}
 QUEUED = {"riemersma", "z-order", "spiral-scan", "dot-diffusion", "knoll-8", "knoll-4"}
-FS_VARIANTS = {"floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift"}
+FS_VARIANTS = {"floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift", "column-shift",
+               "block-shift", "wave-shift", "melt"}
 REPO = "https://github.com/Sarionyx/opendither"
 RELEASES = REPO + "/releases"           # the apps never go online: Check for Updates opens this in the browser
 NEW_ISSUE = REPO + "/issues/new/choose"
@@ -96,6 +100,11 @@ class MainWindow(MediaMixin, QMainWindow):
         self._job = 0
         self._syncing = False
         self._image_id = 0
+        self._past, self._past_at = [], -1
+        self._past_timer = QTimer(self)  # one undo step per gesture: a dragged slider counts once
+        self._past_timer.setSingleShot(True)
+        self._past_timer.setInterval(350)
+        self._past_timer.timeout.connect(self._remember)
         self.renderDone.connect(self._on_render)
         self._init_media()
 
@@ -115,6 +124,7 @@ class MainWindow(MediaMixin, QMainWindow):
         self.set_tool("hand")
         self._update_live_buttons()
         self.sync()
+        self._remember()
 
     # ================================================================ building
     def _act(self, text, slot, shortcut=None, checkable=False):
@@ -131,11 +141,16 @@ class MainWindow(MediaMixin, QMainWindow):
         self.a_sample = self._act("Open Sample Image", self.open_sample)
         self.a_camera = self._act("Live Camera", self.toggle_camera)
         self.a_record = self._act("Record Video…", self.toggle_record, "Ctrl+R")
-        self.a_export = self._act("Export Image…", self.export_dialog, ["Ctrl+S", "Ctrl+Shift+E"])
+        self.a_export = self._act("Export…", self.export_dialog, ["Ctrl+S", "Ctrl+Shift+E"])
         self.a_import = self._act("Import Recipe…", self.import_recipe)
         self.a_save_recipe = self._act("Save Recipe…", self.save_recipe)
         self.a_close = self._act("Close", self.close_doc, "Ctrl+W")
         self.a_quit = self._act("Quit", self.close, "Ctrl+Q")
+        self.a_undo = self._act("Undo", lambda: self.undo(-1), "Ctrl+Z")
+        self.a_redo = self._act("Redo", lambda: self.undo(1), ["Ctrl+Shift+Z", "Ctrl+Y"])
+        self.a_algorithms = self._act("Browse Algorithms…", self.browse_algorithms, "Ctrl+B")
+        self.a_looks = self._act("Browse Looks…", self.browse_looks, "Ctrl+L")
+        self.a_surprise = self._act("Surprise Me", self.surprise, "R")
         self.a_copy = self._act("Copy Result", self.copy_result, "Ctrl+C")
         self.a_paste = self._act("Paste Image", self.paste_image, "Ctrl+V")
         self.a_reset = self._act("Reset All Settings", self.reset_all)
@@ -169,7 +184,8 @@ class MainWindow(MediaMixin, QMainWindow):
                   self.a_close, self.a_quit):
             f.addSeparator() if a is None else f.addAction(a)
         e = mb.addMenu("&Edit")
-        for a in (self.a_copy, self.a_paste, None, self.a_reset):
+        for a in (self.a_undo, self.a_redo, None, self.a_copy, self.a_paste, None, self.a_algorithms, self.a_looks,
+                  self.a_surprise, None, self.a_reset):
             e.addSeparator() if a is None else e.addAction(a)
         v = mb.addMenu("&View")
         for a in (self.a_zin, self.a_zout, self.a_fit, self.a_100, None, self.a_compare, self.a_orig):
@@ -310,7 +326,7 @@ class MainWindow(MediaMixin, QMainWindow):
         tabs.setDocumentMode(True)
         tabs.addTab(self._build_properties(), "Properties")
         tabs.addTab(self._build_recipe_tab(), "Recipe")
-        tabs.setMinimumWidth(310)
+        tabs.setMinimumWidth(345)
         self.props_dock = self._dock("Properties", tabs)
         # ---- Navigator
         nav_tabs = QTabWidget()
@@ -324,6 +340,7 @@ class MainWindow(MediaMixin, QMainWindow):
         b_out, b_in = QPushButton("−"), QPushButton("+")
         for b in (b_out, b_in):
             b.setProperty("ghost", True)
+            b.setProperty("glyph", True)
             b.setFixedWidth(26)
         b_out.clicked.connect(lambda: self.canvas.step_zoom(-1))
         b_in.clicked.connect(lambda: self.canvas.step_zoom(1))
@@ -352,6 +369,7 @@ class MainWindow(MediaMixin, QMainWindow):
 
         # ---- Looks
         s = Section("Looks")
+        s.add_row(None, self._buttons((self.a_looks, "Browse Previews…"), (self.a_surprise, "Surprise Me")))
         looks = QWidget()
         flow = FlowLayout(looks, 4)
         for look in LOOKS:
@@ -384,6 +402,7 @@ class MainWindow(MediaMixin, QMainWindow):
         self.algo_combo.currentIndexChanged.connect(
             lambda i: self.set("algorithm", self.algo_combo.itemData(i)) if self.algo_combo.itemData(i) else None)
         s.add_row("Algorithm", self.algo_combo)
+        s.add_row(None, self._buttons((self.a_algorithms, "Browse Previews…")))
         self.f_strength = SliderField("Diffusion %", 0, 200, 1, 0, 100)
         self.f_strength.valueChanged.connect(lambda v: self.set("strength", v / 100))
         s.add_row(None, self.f_strength)
@@ -473,11 +492,36 @@ class MainWindow(MediaMixin, QMainWindow):
         s.add_row(None, self.f_adapt)
         v.addWidget(s)
 
+        # ---- Stacked algorithms
+        s = Section("Stacked Algorithms")
+        self.passes_panel = PassesPanel(self._base_style, lambda: self.settings["scale"])
+        self.passes_panel.changed.connect(lambda passes: self.set("then", passes))
+        s.add_row(None, self.passes_panel)
+        v.addWidget(s)
+
         # ---- Layers
         s = Section("Layers")
         self.layers_panel = LayersPanel(self._base_style)
         self.layers_panel.changed.connect(lambda layers: self.set("layers", layers))
         s.add_row(None, self.layers_panel)
+        v.addWidget(s)
+
+        # ---- Sound
+        reset = QPushButton("Reset")
+        reset.setProperty("ghost", True)
+        reset.setProperty("small", True)
+        reset.clicked.connect(lambda: self.set("audio", {}))
+        s = Section("Sound", reset)
+        self.sound_hint = QLabel()
+        self.sound_hint.setObjectName("hint")
+        self.sound_hint.setWordWrap(True)
+        s.add_row(None, self.sound_hint)
+        self.f_audio = {}
+        for fx in AUDIO_EFFECTS:
+            f = self.f_audio[fx["id"]] = SliderField(fx["name"], 0, 100, 1, 0, 0)
+            f.setToolTip(fx["hint"])
+            f.valueChanged.connect(lambda val, k=fx["id"]: self._set_audio(k, val))
+            s.add_row(None, f)
         v.addWidget(s)
 
         # ---- Animate
@@ -553,20 +597,6 @@ class MainWindow(MediaMixin, QMainWindow):
         self.f_lowpoly = SliderField("Low-poly", 0, 64, 1, 0, 0)
         self.f_lowpoly.valueChanged.connect(lambda val: self.set("lowpoly", 0 if val < 2 else int(val)))
         s.add_row(None, self.f_lowpoly)
-        passes = QWidget()
-        pl = QHBoxLayout(passes)
-        pl.setContentsMargins(0, 0, 0, 0)
-        self.pass_info = QLabel()
-        self.pass_info.setObjectName("hint")
-        drop = QPushButton("Remove")
-        drop.setProperty("small", True)
-        drop.setToolTip("Layered passes come from recipes and Looks; edit them in the Recipe tab")
-        drop.clicked.connect(lambda: self.set("then", []))
-        pl.addWidget(self.pass_info, 1)
-        pl.addWidget(drop)
-        self.pass_label = field_label("Passes")
-        s.add_row(self.pass_label, passes)
-        self.pass_row = passes
         self.exp_combo = QComboBox()
         for k in (1, 2, 3, 4, 6, 8):
             self.exp_combo.addItem(f"{k}×", k)
@@ -686,10 +716,15 @@ class MainWindow(MediaMixin, QMainWindow):
             for w in (self.level_bar, self.level_label, self.anim_target, self.target_label, self.f_amount):
                 w.setVisible(on)
             self.f_bpm.setVisible(a["source"] == "pulse")
-            n_pass = len(s.get("then") or [])
-            self.pass_info.setText(f"+{n_pass} layered pass" + ("es" if n_pass > 1 else ""))
-            self.pass_row.setVisible(bool(n_pass))
-            self.pass_label.setVisible(bool(n_pass))
+            self.passes_panel.set_state(s.get("then") or [])
+            video = bool(self.live and self.live["kind"] == "video")
+            self.sound_hint.setText("Effects on the sound of the video, heard here and saved in the export." if video
+                                    else "Open a video to change its sound.")
+            for k, f in self.f_audio.items():
+                f.set_value((s.get("audio") or {}).get(k, 0))
+                f.setEnabled(video or bool(s.get("audio")))
+            self._refresh_sound()
+            self._past_timer.start()
             self._render_swatches()
             if not self.recipe_edit.hasFocus():
                 self.recipe_edit.setPlainText(json.dumps(self.recipe(), indent=2))
@@ -730,13 +765,71 @@ class MainWindow(MediaMixin, QMainWindow):
             parts.append('--chars "' + s["chars"].replace('"', '\\"') + '"')
         if s["lowpoly"]:
             parts.append(f"--lowpoly {s['lowpoly']}")
-        if s.get("then") or s.get("layers"):
+        if s.get("then") or s.get("layers") or s.get("keyframes"):
             return "opendither \"input.jpg\" --recipe my-look.recipe.json   (layered recipes need a recipe file)"
+        if s.get("audio"):
+            parts.append("--audio " + ",".join(f"{k}={v:g}" for k, v in s["audio"].items()))
         if not s["adaptive"] and s["colorMode"] != "original":
             parts.append(f'-p "{self.preset_id or ",".join(self.colors)}"')
         if self.export_scale > 1:
             parts.append(f"--export-scale {self.export_scale}")
         return " ".join(parts)
+
+    def _buttons(self, *actions):
+        """A row of small buttons that trigger window actions."""
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        for action, text in actions:
+            b = QPushButton(text)
+            b.setProperty("small", True)
+            b.clicked.connect(action.trigger)
+            lay.addWidget(b)
+        lay.addStretch(1)
+        return w
+
+    def _set_audio(self, key, value):
+        audio = dict(self.settings.get("audio") or {}, **{key: value})
+        self.set("audio", {k: v for k, v in audio.items() if v > 0})
+
+    # ---------------------------------------------------------------- undo, surprise, galleries
+    def _remember(self):
+        now = json.dumps(self.recipe())
+        if self._past_at < 0 or now != self._past[self._past_at]:
+            self._past = self._past[max(0, self._past_at - 98): self._past_at + 1] + [now]  # the last 100 states
+            self._past_at = len(self._past) - 1
+
+    def undo(self, d):
+        self._remember()
+        if not 0 <= self._past_at + d < len(self._past):
+            self.statusBar().showMessage("Nothing to undo" if d < 0 else "Nothing to redo", 2000)
+            return
+        self._past_at += d
+        self.apply_recipe(json.loads(self._past[self._past_at]))
+        self._past[self._past_at] = json.dumps(self.recipe())  # the same state, as this app writes it: not a new step
+
+    def surprise(self):
+        pick = random.choice
+        r = {"algorithm": pick(ALGORITHMS)["id"], "scale": pick([1, 1, 2, 2, 3, 4, 6]), "seed": random.randint(0, 999_999),
+             "palette": pick(PALETTES)["id"], "colorMode": pick(["luminance", "luminance", "rgb"]), "contrast": pick([0, 0, 10, 25])}
+        if random.random() < 0.25:
+            r["then"] = [dict(r, algorithm=pick(ALGORITHMS)["id"], scale=r["scale"] * 2, contrast=0)]
+        # the sound and the animation stay as they are
+        self.apply_recipe(dict(r, **{k: self.settings.get(k) for k in ("audio", "keyframes", "loop")}))
+        self.statusBar().showMessage(ALGO_NAMES[r["algorithm"]], 3000)
+
+    def browse_algorithms(self):
+        s = self.settings
+        base = {"palette": self.preset_id or list(self.colors), "colorMode": s["colorMode"]}
+        g = Gallery("Algorithms", [(a["name"], a["group"], dict(base, algorithm=a["id"]), a["id"]) for a in ALGORITHMS],
+                    self.src, self, s["algorithm"])
+        if g.exec() and g.chosen:
+            self.set("algorithm", g.chosen)
+
+    def browse_looks(self):
+        g = Gallery("Looks", [(k["name"], None, k["recipe"], k["recipe"]) for k in LOOKS], self.src, self)
+        if g.exec() and g.chosen:
+            self.apply_recipe(g.chosen)
 
     def _base_style(self, algo):
         """A layer recipe that keeps the current palette and color mode."""
@@ -995,8 +1088,8 @@ class MainWindow(MediaMixin, QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, "Export Video" if video else "Export Animation" if still_anim else "Export Image",
             str(Path(self._last_dir()) / f"{stem}-dithered.{'mp4' if video else 'gif' if still_anim else 'png'}"),
-            ("GIF (*.gif);;MP4 video (*.mp4);;WebM video (*.webm);;" if still_anim else "")
-            + ("MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif);;" if video else "")
+            ("GIF (*.gif);;MP4 video (*.mp4);;QuickTime (*.mov);;WebM video (*.webm);;" if still_anim else "")
+            + ("MP4 video (*.mp4);;QuickTime (*.mov);;WebM video (*.webm);;GIF (*.gif);;" if video else "")
             + (images.replace("PNG", "Current frame PNG", 1) if moving else images))
         if not path:
             return
@@ -1143,6 +1236,8 @@ class MainWindow(MediaMixin, QMainWindow):
 
     def show_shortcuts(self):
         rows = [("Open image", "Ctrl+O"), ("Export", "Ctrl+S"), ("Copy result", "Ctrl+C"), ("Paste image", "Ctrl+V"),
+                ("Undo / Redo", "Ctrl+Z / Ctrl+Shift+Z"), ("Browse algorithms / looks", "Ctrl+B / Ctrl+L"),
+                ("Surprise me", "R"), ("Move the compare divider", "drag it, or scroll over it"),
                 ("Hand tool", "H  (or hold Space)"), ("Zoom tool", "Z  (Alt-click zooms out)"), ("Compare tool", "C"),
                 ("Show original", "hold \\ over the canvas"), ("Zoom in / out", "Ctrl + / Ctrl −  or mouse wheel"),
                 ("Fit / 100%", "Ctrl+0 / Ctrl+1"), ("Fine-tune a slider", "drag its label, Shift for precision"),

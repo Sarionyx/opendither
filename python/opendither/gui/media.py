@@ -5,7 +5,11 @@ video-sound driver, recording and video export need it, and they explain how to 
 """
 from __future__ import annotations
 
+import json
+import os
+import tempfile
 import time
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -19,12 +23,19 @@ except ImportError:  # a system without Qt Multimedia libraries: images still wo
     QMediaPlayer = None
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QProgressDialog
 
-from .. import ENGINE, Steady
+from .. import ENGINE, Steady, apply_audio, normalize_settings
 from .. import video as V
 from ..core import duration
 
 RECORD_FPS = 30
 LEVEL_FPS = 30  # video-sound levels are sampled on this grid
+
+
+def _unlink(path):
+    try:
+        os.unlink(path)
+    except OSError:  # still open in the player: the system cleans its temporary folder
+        pass
 
 
 class _Job(QThread):
@@ -55,6 +66,10 @@ class MediaMixin:
         self.recorder = None
         self._mic = None
         self._jobs = []
+        self._sound_timer = QTimer(self)
+        self._sound_timer.setSingleShot(True)
+        self._sound_timer.setInterval(300)
+        self._sound_timer.timeout.connect(self._render_sound)
         self._tick_timer = QTimer(self)
         self._tick_timer.setInterval(33)
         self._tick_timer.timeout.connect(self._tick)
@@ -151,11 +166,12 @@ class MediaMixin:
         player.playbackStateChanged.connect(lambda _s: self._update_live_buttons())
         sink.videoFrameChanged.connect(self._on_frame)
         self.live = {"kind": "video", "player": player, "sink": sink, "out": out, "path": str(path),
-                     "levels": None, "first": True, "name": Path(path).name}
+                     "levels": None, "first": True, "name": Path(path).name, "sound_key": "", "raw": None, "wet": None}
         player.setSource(QUrl.fromLocalFile(str(path)))
         player.play()
         self._update_live_buttons()
         self._update_timer()
+        self.sync()
         if V.has_ffmpeg():  # plays fine without it; only the video-sound driver and export need it
             self._load_levels()
 
@@ -163,6 +179,77 @@ class MediaMixin:
         live, path = self.live, self.live["path"]
         self._run(lambda: V.audio_levels(path, LEVEL_FPS),
                   lambda r: live.__setitem__("levels", None if isinstance(r, Exception) else r))
+
+    # ---------------------------------------------------------------- sound effects (spec §16)
+    # A processed copy of the sound plays along with the muted video.
+    def _refresh_sound(self):
+        live = self.live
+        if not live or live["kind"] != "video":
+            return
+        r = normalize_settings(self.recipe())
+        key = json.dumps([r["audio"], r["seed"]]) if r["audio"] else ""
+        if key != live["sound_key"]:
+            live["sound_key"] = key
+            self._sound_timer.start()
+
+    def _render_sound(self):
+        live = self.live
+        if not live or live["kind"] != "video":
+            return
+        key = live["sound_key"]
+        if not key:
+            self._use_sound(live, None)
+            return
+        if not V.has_ffmpeg():
+            self.statusBar().showMessage("Sound effects need FFmpeg (see Export)", 6000)
+            return
+        effects, seed = json.loads(key)
+
+        def work():
+            if live["raw"] is None:
+                live["raw"] = V.read_sound(live["path"], {})
+            samples = apply_audio(live["raw"], 48000, effects, seed)
+            fd, path = tempfile.mkstemp(".wav", "opendither-")
+            with os.fdopen(fd, "wb") as f, wave.open(f) as w:
+                w.setparams((2, 2, 48000, len(samples), "NONE", ""))
+                w.writeframes(samples.astype("<i2").tobytes())
+            return path
+
+        def finished(r):
+            if isinstance(r, Exception):
+                self.statusBar().showMessage("This video has no sound to change", 5000)
+            elif self.live is live and live["sound_key"] == key:
+                self._use_sound(live, r)
+            else:
+                _unlink(r)
+
+        self._run(work, finished)
+
+    def _use_sound(self, live, path):
+        old, live["wet"] = live["wet"], None
+        if old:
+            old[0].stop()
+            old[0].setSource(QUrl())  # lets go of the file
+            old[0].deleteLater()
+            _unlink(old[1])
+        live["out"].setMuted(path is not None)
+        if path:
+            player = QMediaPlayer(self)
+            player.setAudioOutput(QAudioOutput(player))
+            player.setLoops(QMediaPlayer.Infinite)
+            player.setSource(QUrl.fromLocalFile(path))
+            live["wet"] = (player, path)
+            self._sync_sound()
+
+    def _sync_sound(self):
+        live = self.live
+        if not live or not live.get("wet"):
+            return
+        a, v = live["wet"][0], live["player"]
+        if a.playbackState() != v.playbackState():
+            a.play() if v.playbackState() == QMediaPlayer.PlayingState else a.pause()
+        if abs(a.position() - v.position()) > 200 and v.position() < a.duration():
+            a.setPosition(v.position())
 
     def toggle_camera(self):
         if self.live and self.live["kind"] == "camera":
@@ -195,6 +282,7 @@ class MediaMixin:
         if not live:
             return
         if live["kind"] == "video":
+            self._use_sound(live, None)
             live["player"].stop()
             live["player"].deleteLater()
         else:
@@ -281,6 +369,7 @@ class MediaMixin:
                                  self.live["player"].playbackState() == QMediaPlayer.PlayingState)
         if self.animating() and not playing and not self._busy:
             self.request_render()
+        self._sync_sound()
         if self.recorder:
             self._record_fill()
 
@@ -296,7 +385,7 @@ class MediaMixin:
             return
         stem = Path(self.name).stem
         path, _ = QFileDialog.getSaveFileName(self, "Record Video", str(Path(self._last_dir()) / f"{stem}-live.mp4"),
-                                              "MP4 video (*.mp4);;WebM video (*.webm);;GIF (*.gif)")
+                                              "MP4 video (*.mp4);;QuickTime (*.mov);;WebM video (*.webm);;GIF (*.gif)")
         if not path:
             return
         h, w = self.result.image.shape[:2]

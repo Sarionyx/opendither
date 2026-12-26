@@ -1,5 +1,6 @@
 """Document canvas: zoom around cursor, pan, split before/after compare, drag & drop."""
 import math
+import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QPainter, QPen, QPixmap
@@ -39,6 +40,7 @@ class Canvas(QWidget):
         self.tool = "hand"
         self.compare = False
         self.split = 0.5
+        self._split_wheel = 0.0
         self.show_original = False
         self.space = False
         self._drag = None
@@ -210,7 +212,9 @@ class Canvas(QWidget):
         if self.tool == "zoom" and not self.space and e.button() == Qt.LeftButton:
             self.step_zoom(-1 if e.modifiers() & Qt.AltModifier else 1, pos.x(), pos.y())
             return
-        if pan:
+        if e.button() == Qt.LeftButton and self._near_split(pos.x()):  # the divider moves with any tool
+            self._drag = ("split",)
+        elif pan:
             self._drag = ("pan", pos.x(), pos.y(), self.ox, self.oy)
             self._update_cursor()
         elif self.tool == "compare" and e.button() == Qt.LeftButton:
@@ -218,9 +222,13 @@ class Canvas(QWidget):
             self._move_split(pos.x())
 
     def mouseMoveEvent(self, e):
-        if not self._drag:
-            return
         pos = e.position()
+        if not self._drag:
+            if self._near_split(pos.x()):
+                self.setCursor(Qt.SplitHCursor)
+            else:
+                self._update_cursor()
+            return
         if self._drag[0] == "pan":
             _, sx, sy, ox, oy = self._drag
             self.ox, self.oy = ox + pos.x() - sx, oy + pos.y() - sy
@@ -232,6 +240,10 @@ class Canvas(QWidget):
         self._drag = None
         self._update_cursor()
 
+    def _near_split(self, x):
+        r = self.image_rect()
+        return self.compare and self.result is not None and not self.space and abs(x - r.x() - r.width() * self.split) <= 11
+
     def _move_split(self, x):
         r = self.image_rect()
         self.split = min(1.0, max(0.0, (x - r.x()) / max(1.0, r.width())))
@@ -242,6 +254,12 @@ class Canvas(QWidget):
             return
         dy = e.angleDelta().y()
         pos = e.position()
+        # scrolling over the divider moves it, and keeps moving it when it has left the pointer behind
+        if self._near_split(pos.x()) or (self.compare and time.monotonic() - self._split_wheel < 0.7):
+            self._split_wheel = time.monotonic()
+            self.split = min(1.0, max(0.0, self.split - dy / 4000))
+            self.update()
+            return
         if e.modifiers() & Qt.ShiftModifier:
             self.ox += dy / 2
             self._changed()

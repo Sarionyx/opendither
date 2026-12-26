@@ -136,6 +136,7 @@ class KeyframesPanel(QWidget):
         g.addWidget(ec, 1, 0)
         rm = QPushButton("×")
         rm.setProperty("ghost", True)
+        rm.setProperty("glyph", True)
         rm.setFixedWidth(24)
         rm.setToolTip("Remove keyframe")
         rm.clicked.connect(lambda: self._emit(self.rows[:i] + self.rows[i + 1:]))

@@ -159,6 +159,7 @@ class LayersPanel(QWidget):
         head.addWidget(kind, 1)
         rm = QPushButton("×")
         rm.setProperty("ghost", True)
+        rm.setProperty("glyph", True)
         rm.setFixedWidth(24)
         rm.setToolTip("Remove layer")
         rm.clicked.connect(lambda: self._remove(i))
