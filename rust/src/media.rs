@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 
 pub const VIDEO_EXT: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "avi"];
 pub const AUDIO_EXT: &[&str] = &["wav", "mp3", "flac", "ogg", "opus", "m4a", "aac"];
@@ -524,17 +524,23 @@ pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_sid
     Ok(n)
 }
 
-/// An animation of a still image into a video file (spec §14). Returns the number of frames.
+/// An animation of a still image into a video file or a GIF (spec §14). `progress(done, total)` returns
+/// false to stop early. Returns the number of frames.
 pub fn render_still(img: &Image, dst: &Path, recipe: &Value, anim: &Anim, fps: f64, duration: Option<f64>,
-                    export_scale: usize) -> Result<usize, String> {
+                    export_scale: usize, mut progress: impl FnMut(usize, usize) -> bool) -> Result<usize, String> {
     let mut enc = Encoder::new(dst, img.width, img.height, fps, Sound::None, export_scale)?;
     let mut animator = Animator::new(recipe, anim, Vec::new());
     let times = animation_times(recipe, fps, duration);
-    for &t in &times {
+    for (i, &t) in times.iter().enumerate() {
         let done = animator.render(img, t).and_then(|res| enc.write(&res.image));
         if let Err(e) = done {
             enc.abort();
             return Err(e);
+        }
+        if !progress(i + 1, times.len()) {
+            enc.abort();
+            let _ = std::fs::remove_file(dst);
+            return Ok(i + 1);
         }
     }
     enc.finish()?;
@@ -561,6 +567,11 @@ pub struct Live {
     child: Option<Child>,
     audio: Option<AudioOut>,
     pub level: Arc<AtomicU32>,
+    // the sound with the recipe's effects
+    raw: Arc<Mutex<Vec<i16>>>,
+    wet: Option<TempSound>,
+    wet_key: String,
+    wet_job: Option<(String, mpsc::Receiver<Result<TempSound, String>>)>,
 }
 
 impl Live {
@@ -574,6 +585,7 @@ impl Live {
             width: w, height: h, fps: info.fps, duration: info.duration, sound: info.audio,
             latest: Arc::default(), frames: Arc::default(), error: Arc::default(),
             start: 0.0, child: None, audio: None, level: Arc::default(),
+            raw: Arc::default(), wet: None, wet_key: String::new(), wet_job: None,
         };
         live.play(repaint)?;
         Ok(live)
@@ -587,6 +599,7 @@ impl Live {
             camera: true, name: "Camera".into(), path: None, width: w, height: h, fps: 30.0, duration: 0.0, sound: false,
             latest: Arc::default(), frames: Arc::default(), error: Arc::default(),
             start: 0.0, child: None, audio: None, level: Arc::default(),
+            raw: Arc::default(), wet: None, wet_key: String::new(), wet_job: None,
         };
         let child = spawn_frames(&input, &vf, None)?;
         live.read(child, repaint);
@@ -639,9 +652,67 @@ impl Live {
         let child = spawn_frames(&input, &format!("scale={w}:{h}:flags=area"), Some(self.fps))?;
         self.read(child, repaint);
         if self.sound {
-            self.audio = AudioOut::start(&path, self.start, self.level.clone()).ok();
+            self.play_sound(self.start);
         }
         Ok(())
+    }
+
+    fn play_sound(&mut self, at: f64) {
+        let input = match (&self.wet, &self.path) {
+            (Some(t), _) => PCM.iter().map(|s| s.to_string()).chain(["-i".into(), url(&t.0)]).collect(),
+            (None, Some(p)) => vec!["-i".into(), url(p)],
+            _ => return,
+        };
+        self.audio = AudioOut::start(&input, at, self.level.clone()).ok();
+    }
+
+    /// Plays the video's sound through the recipe's `audio` effects (spec §16). Call it on every UI
+    /// frame: the work runs on a thread and the sound changes when it is ready. Returns true while it works.
+    pub fn set_effects(&mut self, effects: &Value, seed: i64) -> Result<bool, String> {
+        if !self.sound {
+            return Ok(false);
+        }
+        if let Some((key, rx)) = &self.wet_job {
+            let done = match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => return Ok(true),
+                Err(_) => Err("The sound effects failed".to_string()),
+                Ok(r) => r,
+            };
+            self.wet_key = key.clone(); // a failure is not tried again until the sliders move
+            self.wet_job = None;
+            self.swap_sound(Some(done?));
+        }
+        let key = if effects.as_object().map_or(true, |e| e.is_empty()) { String::new() } else { format!("{effects} {seed}") };
+        if key == self.wet_key {
+            return Ok(false);
+        }
+        if key.is_empty() {
+            self.wet_key = key;
+            self.swap_sound(None);
+            return Ok(false);
+        }
+        let (tx, rx) = mpsc::channel();
+        let (raw, path, effects) = (self.raw.clone(), self.path.clone().unwrap_or_default(), effects.clone());
+        std::thread::spawn(move || {
+            let mut raw = raw.lock().unwrap();
+            if raw.is_empty() {
+                match read_sound(&path, &Value::Null) {
+                    Ok(s) => *raw = s,
+                    Err(e) => { let _ = tx.send(Err(e)); return; }
+                }
+            }
+            let _ = tx.send(TempSound::new(&engine::apply_audio(&raw, 2, 48000, &effects, seed)));
+        });
+        self.wet_job = Some((key, rx));
+        Ok(true)
+    }
+
+    fn swap_sound(&mut self, wet: Option<TempSound>) {
+        self.audio = None; // lets go of the old file before it is deleted
+        self.wet = wet;
+        if self.playing() {
+            self.play_sound(self.position());
+        }
     }
 
     pub fn pause(&mut self) {
@@ -693,7 +764,7 @@ struct AudioOut {
 }
 
 impl AudioOut {
-    fn start(path: &Path, at: f64, level: Arc<AtomicU32>) -> Result<AudioOut, String> {
+    fn start(input: &[String], at: f64, level: Arc<AtomicU32>) -> Result<AudioOut, String> {
         let device = cpal::default_host().default_output_device().ok_or("no audio output")?;
         let config = device.default_output_config().map_err(|e| e.to_string())?;
         if config.sample_format() != cpal::SampleFormat::F32 {
@@ -701,7 +772,7 @@ impl AudioOut {
         }
         let (ch, rate) = (config.channels() as usize, config.sample_rate());
         let mut child = tool("ffmpeg")
-            .args(["-v", "error", "-nostdin", "-re", "-stream_loop", "-1", "-ss", &format!("{at:.3}"), "-i"]).arg(url(path))
+            .args(["-v", "error", "-nostdin", "-re", "-stream_loop", "-1", "-ss", &format!("{at:.3}")]).args(input)
             .args(["-vn", "-f", "f32le", "-ac", &ch.to_string(), "-ar", &rate.to_string(), "-"])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
             .spawn().map_err(|e| missing(e, "ffmpeg"))?;
@@ -831,6 +902,18 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert!(live.frames.load(Ordering::Relaxed) > 2, "live frames arrive");
+        // the sound goes through the effects in the background
+        let mut live = live;
+        let fx = json!({"echo": 60});
+        assert_eq!(live.set_effects(&fx, 1), Ok(true));
+        for _ in 0..500 {
+            if live.set_effects(&fx, 1) == Ok(false) { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let wet = live.wet.as_ref().expect("processed sound").0.clone();
+        assert!(std::fs::metadata(&wet).unwrap().len() > 100_000);
+        assert_eq!(live.set_effects(&json!({}), 1), Ok(false));
+        assert!(live.wet.is_none() && !wet.exists(), "the original sound is back and the file is gone");
         assert_eq!(live.latest.lock().unwrap().as_ref().map(|i| (i.width, i.height)), Some((96, 64)));
         drop(live);
         let _ = std::fs::remove_dir_all(&dir);

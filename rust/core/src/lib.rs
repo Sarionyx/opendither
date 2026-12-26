@@ -192,7 +192,8 @@ pub const MOVING: [&str; 9] = ["strength", "seed", "scale", "brightness", "contr
 pub const SWITCHING: [&str; 7] = ["algorithm", "colorMode", "palette", "invert", "ascii", "chars", "serpentine"];
 pub const EASES: [&str; 5] = ["linear", "ease-in", "ease-out", "ease-in-out", "step"];
 
-fn range_of(key: &str) -> Option<(f64, f64)> {
+/// The lowest and highest value of a moving key.
+pub fn range_of(key: &str) -> Option<(f64, f64)> {
     Some(match key {
         "seed" => (-MAX_SEED, MAX_SEED),
         "strength" => (0.0, 2.0),

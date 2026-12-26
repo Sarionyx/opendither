@@ -382,7 +382,7 @@ fn write_gif(dst: &Path, frames: Vec<(engine::Image, image::Delay)>) -> Result<(
 fn animate_still(img: &engine::Image, dst: &Path, recipe: &Value, anim: &Anim, fps: f64, duration: Option<f64>,
                  scale: usize) -> Result<(usize, Vec<String>), String> {
     if media::is_video(dst) {
-        return media::render_still(img, dst, recipe, anim, fps, duration, scale).map(|n| (n, Vec::new()));
+        return media::render_still(img, dst, recipe, anim, fps, duration, scale, |_, _| true).map(|n| (n, Vec::new()));
     }
     let mut animator = media::Animator::new(recipe, anim, Vec::new());
     // GIF delays are in hundredths of a second, like the Python CLI's

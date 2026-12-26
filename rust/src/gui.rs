@@ -8,8 +8,10 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
+
+mod panels;
 
 /// The app never goes online: Help opens these in the browser.
 const RELEASES: &str = "https://github.com/Sarionyx/opendither/releases";
@@ -40,9 +42,11 @@ enum Tab {
 
 type RenderMsg = (u64, Result<DitherResult, String>);
 
-const SEEDED: [&str; 10] = ["random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "clouds", "block-noise",
-                            "line-noise", "column-noise", "row-shift"];
-const FS_VARIANTS: [&str; 6] = ["floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift"];
+const SEEDED: [&str; 18] = ["random", "triangular", "rgb-noise", "floyd-noise", "value-noise", "clouds", "block-noise",
+                            "line-noise", "column-noise", "row-shift", "truchet", "cells", "marble", "brushed", "zebra",
+                            "column-shift", "block-shift", "melt"];
+const FS_VARIANTS: [&str; 10] = ["floyd-noise", "floyd-blue", "edge-floyd", "pixel-sort-h", "pixel-sort-v", "row-shift",
+                                 "column-shift", "block-shift", "wave-shift", "melt"];
 const QUEUED: [&str; 6] = ["riemersma", "z-order", "spiral-scan", "dot-diffusion", "knoll-8", "knoll-4"];
 /// one distinct style per detected layer
 const DETECT_STYLES: [&str; 16] = ["bayer-8", "halftone-8", "lines-h", "floyd-steinberg", "crosshatch-8", "blue-noise",
@@ -89,6 +93,8 @@ pub struct App {
     tool: Tool,
     compare: bool,
     split: f32,
+    split_drag: bool,
+    split_wheel: Option<Instant>,
     show_original: bool,
     export_scale: usize,
     tab: Tab,
@@ -113,6 +119,11 @@ pub struct App {
     detect_n: usize,
     groups: HashMap<usize, Vec<[u8; 3]>>,
     chars_text: String,
+    steady: Arc<Mutex<engine::Steady>>,
+    // undo: recipes, and where we are among them
+    past: Vec<String>,
+    past_at: usize,
+    gallery: Option<panels::Gallery>,
 }
 
 impl App {
@@ -139,6 +150,8 @@ impl App {
             tool: Tool::Hand,
             compare: false,
             split: 0.5,
+            split_drag: false,
+            split_wheel: None,
             show_original: false,
             export_scale: 1,
             tab: Tab::Properties,
@@ -161,6 +174,10 @@ impl App {
             detect_n: 4,
             groups: HashMap::new(),
             chars_text: String::new(),
+            steady: Arc::new(Mutex::new(engine::Steady::new())),
+            past: Vec::new(),
+            past_at: 0,
+            gallery: None,
         };
         // restore the last recipe
         if let Some(r) = cc.storage.and_then(|s| s.get_string("recipe")).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
@@ -275,11 +292,11 @@ impl App {
         if let Some(src) = self.live.as_ref().and_then(|l| l.path.clone()) {
             // a video exports every frame, with its sound
             let dlg = rfd::FileDialog::new().set_file_name(format!("{stem}-dithered.mp4"))
-                .add_filter("MP4 video", &["mp4"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"])
+                .add_filter("MP4 video", &["mp4"]).add_filter("QuickTime", &["mov"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"])
                 .add_filter("Current frame (PNG)", &["png"]);
             if let Some(p) = dlg.save_file() {
-                if media::is_video(&p) || p.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif")) {
-                    self.export_video(src, p);
+                if is_movie(&p) {
+                    self.export_video(Some(src), p);
                 } else {
                     self.status = match io::save(res, &p, self.export_scale) {
                         Ok(()) => "Exported the current frame".into(),
@@ -289,13 +306,22 @@ impl App {
             }
             return;
         }
-        let mut dlg = rfd::FileDialog::new().set_file_name(format!("{stem}-dithered.png"))
-            .add_filter("PNG", &["png"]).add_filter("WebP", &["webp"]).add_filter("JPEG", &["jpg", "jpeg"])
-            .add_filter("BMP", &["bmp"]).add_filter("TIFF", &["tif", "tiff"]);
+        // a still image with keyframes can be saved as its animation
+        let animated = self.live.is_none() && !self.settings.keyframes.is_empty();
+        let mut dlg = rfd::FileDialog::new().set_file_name(format!("{stem}-dithered.{}", if animated { "gif" } else { "png" }));
+        if animated {
+            dlg = dlg.add_filter("GIF", &["gif"]).add_filter("MP4 video", &["mp4"]).add_filter("QuickTime", &["mov"]).add_filter("WebM video", &["webm"]);
+        }
+        dlg = dlg.add_filter(if animated { "Current frame (PNG)" } else { "PNG" }, &["png"]).add_filter("WebP", &["webp"]).add_filter("JPEG", &["jpg", "jpeg"])
+            .add_filter("BMP", &["bmp"]).add_filter("TIFF", &["tif", "tiff"]).add_filter("SVG", &["svg"]);
         if res.text.is_some() {
             dlg = dlg.add_filter("ASCII text", &["txt"]);
         }
         if let Some(p) = dlg.save_file() {
+            if animated && is_movie(&p) {
+                self.export_video(None, p);
+                return;
+            }
             self.status = match io::save(res, &p, self.export_scale) {
                 Ok(()) => format!("Exported {}", p.file_name().and_then(|n| n.to_str()).unwrap_or("")),
                 Err(e) => format!("Could not save: {e}"),
@@ -426,7 +452,7 @@ impl App {
             Driver::Off => 0.0,
         };
         self.level = media::smooth(self.level, raw);
-        if self.anim.active() || self.recorder.is_some() {
+        if self.moving() || self.recorder.is_some() {
             ctx.request_repaint();
         }
         let mut frame = None;
@@ -434,9 +460,8 @@ impl App {
             if let Some(e) = l.error.lock().unwrap().take() {
                 self.status = e;
             }
-            if !self.busy {
-                frame = l.latest.lock().unwrap().take();
-            }
+            // even while a render runs: an animation always has one running
+            frame = l.latest.lock().unwrap().take();
         }
         if let Some(img) = frame {
             let resized = self.src.as_ref().map_or(true, |s| s.width != img.width || s.height != img.height);
@@ -450,6 +475,7 @@ impl App {
             }
             self.new_frame = true;
         }
+        self.sound_tick(ctx);
         self.record_fill();
     }
 
@@ -512,7 +538,11 @@ impl App {
         }
     }
 
-    fn export_video(&mut self, src: PathBuf, dst: PathBuf) {
+    /// Every frame of a video, or the animation of the still image (`src` None), on a thread.
+    fn export_video(&mut self, src: Option<PathBuf>, dst: PathBuf) {
+        if !self.need_ffmpeg() {
+            return;
+        }
         let (done, total, cancel) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(1)), Arc::new(AtomicBool::new(false)));
         let (tx, rx) = mpsc::channel();
         let mut anim = self.anim.clone();
@@ -520,13 +550,19 @@ impl App {
             anim.driver = Driver::Off; // the microphone can't follow an offline render
         }
         let (recipe, scale) = (self.recipe(), self.export_scale);
+        let still = self.src.clone();
         let (d2, t2, c2) = (done.clone(), total.clone(), cancel.clone());
         std::thread::spawn(move || {
-            let r = media::render_video(&src, &dst, &recipe, &anim, 0, scale, |n, t| {
+            let progress = |n, t| {
                 d2.store(n, Ordering::Relaxed);
                 t2.store(t, Ordering::Relaxed);
                 !c2.load(Ordering::Relaxed)
-            });
+            };
+            let r = match (&src, &still) {
+                (Some(src), _) => media::render_video(src, &dst, &recipe, &anim, 0, scale, progress),
+                (None, Some(img)) => media::render_still(img, &dst, &recipe, &anim, RECORD_FPS, None, scale, progress),
+                _ => Err("Open an image first".into()),
+            };
             let _ = tx.send(r);
         });
         let name = self.name.clone();
@@ -587,9 +623,11 @@ impl App {
         }
         let mut remove = None;
         for i in 0..self.settings.layers.len() {
-            let colors = if self.settings.layers[i].select == Select::Group { self.group_swatches(self.settings.layers[i].groups) } else { Vec::new() };
-            let mut restyle: Option<Settings> = None;
-            let mut wanted_algo: Option<&'static str> = None;
+            let l = &self.settings.layers[i];
+            let fixed: Vec<[u8; 3]> = l.colors.iter().filter_map(|h| engine::parse_hex(h).ok()).collect();
+            let colors = if l.select != Select::Group || !fixed.is_empty() { fixed } else { self.group_swatches(l.groups) };
+            let mut restyle = None;
+            let mut regroup = false;
             egui::Frame::group(ui.style()).show(ui, |ui| {
                 let l = &mut self.settings.layers[i];
                 ui.horizontal(|ui| {
@@ -603,6 +641,7 @@ impl App {
                     if l.select != before {
                         (l.min, l.max) = match l.select { Select::Edge => (24.0, 255.0), Select::Hue => (0.0, 60.0), _ => (0.0, 127.0) };
                         (l.groups, l.group) = (4, 0);
+                        l.colors.clear();
                     }
                     if ui.small_button("×").on_hover_text("Remove layer").clicked() {
                         remove = Some(i);
@@ -612,6 +651,7 @@ impl App {
                     row(ui, "Group", |ui, label| {
                         if ui.add(egui::DragValue::new(&mut l.groups).range(2..=16)).labelled_by(label).on_hover_text("Number of color groups").changed() {
                             l.group = 0;
+                            regroup = !l.colors.is_empty();
                         }
                         for (k, c) in colors.iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
@@ -632,43 +672,27 @@ impl App {
                         ui.add(egui::DragValue::new(&mut l.max).range(0.0..=top));
                     });
                 }
-                let current = engine::ALGORITHMS.iter().find(|a| a.id == l.recipe.algorithm).map_or("", |a| a.name);
                 row(ui, "Style", |ui, label| {
-                    egui::ComboBox::from_id_salt(("style", i)).width(ui.available_width()).selected_text(current).height(500.0).show_ui(ui, |ui| {
-                        ui.label(egui::RichText::new("LOOKS").small().strong().color(DIM));
-                        for look in engine::looks() {
-                            if ui.selectable_label(false, format!("  {}", look.name)).clicked() {
-                                let mut r = engine::normalize(&look.recipe);
-                                r.layers.clear();
-                                r.then.clear();
-                                restyle = Some(r);
-                            }
-                        }
-                        let mut group = "";
-                        for a in engine::ALGORITHMS {
-                            if a.group != group {
-                                group = a.group;
-                                ui.label(egui::RichText::new(group.to_uppercase()).small().strong().color(DIM));
-                            }
-                            if ui.selectable_label(a.id == l.recipe.algorithm, format!("  {}", a.name)).clicked() {
-                                wanted_algo = Some(a.id);
-                            }
-                        }
-                    }).response.labelled_by(label);
+                    let (resp, picked) = panels::style_combo(ui, ("style", i), ui.available_width(), &l.recipe.algorithm);
+                    resp.labelled_by(label);
+                    restyle = picked;
                 });
                 row(ui, "Pixel Size", |ui, label| {
                     ui.add(egui::DragValue::new(&mut l.recipe.scale).range(1..=64)).labelled_by(label);
                     ui.checkbox(&mut l.recipe.ascii, "Symbols");
                 });
             });
-            if let Some(a) = wanted_algo {
+            if let Some(s) = restyle {
                 let (scale, ascii) = (self.settings.layers[i].recipe.scale, self.settings.layers[i].recipe.ascii);
-                let mut r = self.base_style(a);
-                (r.scale, r.ascii) = (scale, ascii);
-                restyle = Some(r);
-            }
-            if let Some(r) = restyle {
+                let keep = matches!(s, panels::Style::Algo(_));
+                let mut r = self.styled(s, scale);
+                r.ascii = if keep { ascii } else { r.ascii };
                 self.settings.layers[i].recipe = r;
+            }
+            if regroup {
+                // the colors are fixed in the layer: find them again for the new count
+                let found = self.group_swatches(self.settings.layers[i].groups);
+                self.settings.layers[i].colors = found.into_iter().map(engine::to_hex).collect();
             }
         }
         if let Some(i) = remove {
@@ -709,6 +733,8 @@ impl App {
         }
         row(ui, "", |ui, _label| ui.checkbox(&mut self.anim.boil, "Boil (new seed each frame)")
             .on_hover_text("Noise, glitch and low-poly styles shimmer"));
+        ui.scope(|ui| slider(ui, "Steady", &mut self.anim.steady, 0.0..=16.0, 0.5)).response
+            .on_hover_text("Keep the dots still where the picture does not change (0 = off). Higher values ignore more change, like video noise.");
     }
 
     // ------------------------------------------------------------ rendering
@@ -728,7 +754,7 @@ impl App {
         }
         let Some(src) = &self.src else { return };
         let key = self.recipe().to_string();
-        let moving = self.anim.active() || self.new_frame;
+        let moving = self.moving() || self.new_frame;
         if self.busy || (key == self.rendered_key && !moving) {
             return;
         }
@@ -736,11 +762,16 @@ impl App {
         self.busy = true;
         self.job += 1;
         self.rendered_key = key;
-        let recipe = media::animate(&self.recipe(), &self.anim, self.level, self.frame, self.t0.elapsed().as_secs_f64());
+        let recipe = media::animate(&self.recipe(), &self.anim, self.level, self.frame, self.anim_time());
         self.frame += 1;
+        let (steady, amount) = (self.steady.clone(), self.anim.steady);
         let (job, tx, src, ctx) = (self.job, self.tx.clone(), src.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send((job, engine::dither(&src, &recipe)));
+            let res = engine::dither(&src, &recipe).map(|mut r| {
+                steady.lock().unwrap().apply(&src, &mut r.image, &recipe, amount); // renders run one at a time, in order
+                r
+            });
+            let _ = tx.send((job, res));
             ctx.request_repaint();
         });
     }
@@ -819,19 +850,31 @@ impl App {
         }
         // input: wheel zoom, tools, middle-drag or space-drag pan
         let (space, alt) = ui.input(|i| (i.key_down(egui::Key::Space), i.modifiers.alt));
+        // the compare divider moves with any tool, and with the wheel over it (a scroll keeps moving it
+        // when it has left the pointer behind)
+        let width = self.image_size().x * self.zoom / ppp;
+        let split_x = rect.min.x + self.pan.x + width * self.split;
+        let near = |p: Pos2| self.compare && self.result_tex.is_some() && !space && (p.x - split_x).abs() <= 11.0;
+        let over_split = resp.hover_pos().is_some_and(near);
+        if resp.drag_started_by(egui::PointerButton::Primary) {
+            self.split_drag = ui.input(|i| i.pointer.press_origin()).is_some_and(near);
+        }
+        self.split_drag &= resp.dragged_by(egui::PointerButton::Primary);
         if let Some(pos) = resp.hover_pos() {
             let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-            if scroll != 0.0 {
+            if scroll != 0.0 && self.compare && (over_split || self.split_wheel.is_some_and(|t| t.elapsed().as_millis() < 700)) {
+                self.split_wheel = Some(Instant::now());
+                self.split = (self.split - scroll / 1500.0).clamp(0.0, 1.0);
+            } else if scroll != 0.0 {
                 self.zoom_at(self.zoom * (scroll * 0.0018).exp(), pos - rect.min, ppp);
             }
         }
-        let panning = resp.dragged_by(egui::PointerButton::Middle) || (resp.dragged_by(egui::PointerButton::Primary) && (space || self.tool == Tool::Hand));
+        let panning = !self.split_drag && resp.dragged_by(egui::PointerButton::Middle) || (!self.split_drag && resp.dragged_by(egui::PointerButton::Primary) && (space || self.tool == Tool::Hand));
         if panning {
             self.pan += resp.drag_delta();
-        } else if self.tool == Tool::Compare && resp.dragged_by(egui::PointerButton::Primary) || (self.tool == Tool::Compare && resp.clicked()) {
+        } else if self.split_drag || self.tool == Tool::Compare && (resp.dragged_by(egui::PointerButton::Primary) || resp.clicked()) {
             if let Some(p) = resp.interact_pointer_pos() {
-                let w = self.image_size().x * self.zoom / ppp;
-                self.split = ((p.x - rect.min.x - self.pan.x) / w).clamp(0.0, 1.0);
+                self.split = ((p.x - rect.min.x - self.pan.x) / width).clamp(0.0, 1.0);
             }
         } else if self.tool == Tool::Zoom && resp.clicked() && !space {
             if let Some(p) = resp.interact_pointer_pos() {
@@ -840,6 +883,7 @@ impl App {
         }
         if resp.hovered() {
             ui.ctx().set_cursor_icon(match (self.tool, space || panning) {
+                _ if self.split_drag || over_split => egui::CursorIcon::ResizeHorizontal,
                 (_, true) | (Tool::Hand, _) => if panning { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab },
                 (Tool::Zoom, _) => if alt { egui::CursorIcon::ZoomOut } else { egui::CursorIcon::ZoomIn },
                 (Tool::Compare, _) => egui::CursorIcon::ResizeHorizontal,
@@ -911,6 +955,10 @@ impl App {
     // ------------------------------------------------------------ properties panel
     fn properties(&mut self, ui: &mut egui::Ui) {
         egui::CollapsingHeader::new("Looks").default_open(true).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Browse Looks…").clicked() { self.open_gallery(true); }
+                if ui.button("Surprise Me").on_hover_text("A random style (R)").clicked() { self.surprise(); }
+            });
             ui.horizontal_wrapped(|ui| {
                 for look in engine::looks() {
                     if ui.small_button(&look.name).on_hover_text("Apply this look (replaces current settings)").clicked() {
@@ -934,6 +982,9 @@ impl App {
                     }
                 }).response.labelled_by(label);
             });
+            if ui.small_button("Browse Algorithms…").on_hover_text("Every algorithm, with previews").clicked() {
+                self.open_gallery(false);
+            }
             let algo = self.settings.algorithm.clone();
             let rows = engine::kernel(&algo).is_some() || FS_VARIANTS.contains(&algo.as_str());
             let diffusion = rows || QUEUED.contains(&algo.as_str());
@@ -1023,6 +1074,10 @@ impl App {
                 if changed {
                     self.colors_changed();
                 }
+            });
+            ui.horizontal(|ui| {
+                if ui.small_button("Import…").on_hover_text("Read a palette file: GIMP .gpl, Lospec .hex or paint.net .txt").clicked() { self.import_palette(); }
+                if ui.small_button("Save…").on_hover_text("Save the palette as a GIMP .gpl or Lospec .hex file").clicked() { self.save_palette(); }
                 if ui.small_button("Edit Hex…").clicked() {
                     self.hex_text = Some(self.colors.iter().map(|c| engine::to_hex(*c)).collect::<Vec<_>>().join("\n"));
                 }
@@ -1038,8 +1093,11 @@ impl App {
             });
         });
 
+        egui::CollapsingHeader::new("Stacked Algorithms").default_open(true).show(ui, |ui| self.passes_panel(ui));
         egui::CollapsingHeader::new("Layers").default_open(true).show(ui, |ui| self.layers_panel(ui));
+        egui::CollapsingHeader::new("Sound").default_open(true).show(ui, |ui| self.sound_panel(ui));
         egui::CollapsingHeader::new("Animate").default_open(true).show(ui, |ui| self.animate_panel(ui));
+        egui::CollapsingHeader::new("Keyframes").default_open(true).show(ui, |ui| self.keyframes_panel(ui));
 
         egui::CollapsingHeader::new("Output").default_open(true).show(ui, |ui| {
             let mut sc = self.settings.scale as f64;
@@ -1068,19 +1126,11 @@ impl App {
                     ui.selectable_value(&mut self.export_scale, k, format!("{k}×"));
                 }
             });
-            if !self.settings.then.is_empty() {
-                row(ui, "Passes", |ui, _label| {
-                    ui.label(format!("+{} from the recipe", self.settings.then.len()));
-                    if ui.small_button("Remove").on_hover_text("Edit layered passes in the Recipe tab").clicked() {
-                        self.settings.then.clear();
-                    }
-                });
-            }
         });
     }
 
     fn recipe_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("A recipe is every setting as JSON. It works the same in this app, the web app, the Python app, the CLIs and the <open-dither> web component. Add \"then\": [ … ] for layered passes.").color(DIM));
+        ui.label(egui::RichText::new("A recipe is every setting as JSON. It works the same in this app, the web app, the Python app, the CLIs and the <open-dither> web component.").color(DIM));
         if !ui.memory(|m| m.has_focus(egui::Id::unique("opendither-recipe-edit"))) {
             self.recipe_text = serde_json::to_string_pretty(&self.recipe()).unwrap();
         }
@@ -1125,6 +1175,20 @@ impl App {
                 !cmd && !typing && i.key_pressed(egui::Key::C), !typing && i.key_down(egui::Key::Backslash),
             )
         });
+        if !typing {
+            let (undo, redo, algos, looks, surprise) = ctx.input(|i| {
+                let (cmd, shift) = (i.modifiers.command, i.modifiers.shift);
+                (
+                    cmd && !shift && i.key_pressed(egui::Key::Z), cmd && (shift && i.key_pressed(egui::Key::Z) || i.key_pressed(egui::Key::Y)),
+                    cmd && i.key_pressed(egui::Key::B), cmd && i.key_pressed(egui::Key::L), !cmd && i.key_pressed(egui::Key::R),
+                )
+            });
+            if undo { self.undo(true); }
+            if redo { self.undo(false); }
+            if algos { self.open_gallery(false); }
+            if looks { self.open_gallery(true); }
+            if surprise { self.surprise(); }
+        }
         if o { self.open_dialog(&ctx); }
         if s { self.export_dialog(); }
         if c { self.copy_result(); }
@@ -1178,6 +1242,13 @@ impl eframe::App for App {
                     if ui.button("Quit").clicked() { ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
                 });
                 ui.menu_button("Edit", |ui| {
+                    if ui.button("Undo   Ctrl+Z").clicked() { self.undo(true); ui.close(); }
+                    if ui.button("Redo   Ctrl+Shift+Z").clicked() { self.undo(false); ui.close(); }
+                    ui.separator();
+                    if ui.button("Browse Algorithms…   Ctrl+B").clicked() { self.open_gallery(false); ui.close(); }
+                    if ui.button("Browse Looks…   Ctrl+L").clicked() { self.open_gallery(true); ui.close(); }
+                    if ui.button("Surprise Me   R").clicked() { self.surprise(); ui.close(); }
+                    ui.separator();
                     if ui.button("Copy Result   Ctrl+C").clicked() { self.copy_result(); ui.close(); }
                     if ui.button("Paste Image   Ctrl+V").clicked() { self.paste_image(&ctx); ui.close(); }
                     ui.separator();
@@ -1238,7 +1309,7 @@ impl eframe::App for App {
                             self.toggle_play(&ctx);
                         }
                     }
-                    if self.busy && self.live.is_none() && !self.anim.active() { ui.add(egui::Spinner::new()); }
+                    if self.busy && self.live.is_none() && !self.moving() { ui.add(egui::Spinner::new()); }
                 });
             });
         });
@@ -1260,9 +1331,10 @@ impl eframe::App for App {
                 }
                 let s = &self.settings;
                 let name = engine::ALGORITHMS.iter().find(|a| a.id == s.algorithm).map_or("", |a| a.name);
-                ui.label(small(format!("{name}{} · {:?}{}{}{}{}", if s.scale > 1 { format!(" · {}px", s.scale) } else { String::new() }, s.color_mode,
+                ui.label(small(format!("{name}{} · {:?}{}{}{}{}{}", if s.scale > 1 { format!(" · {}px", s.scale) } else { String::new() }, s.color_mode,
                     if s.ascii { " · ASCII" } else { "" }, if s.lowpoly > 0 { " · low-poly" } else { "" },
                     if s.layers.is_empty() { String::new() } else { format!(" · {} layers", s.layers.len()) },
+                    if s.then.is_empty() { String::new() } else { format!(" · +{} pass", s.then.len()) },
                     if self.live.is_some() { " · live" } else { "" })));
                 if !self.status.is_empty() {
                     ui.separator();
@@ -1294,7 +1366,7 @@ impl eframe::App for App {
             }
             // first and last palette colors
             let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
-            let pal = if self.settings.adaptive > 0 { self.result.as_ref().map(|r| r.palette.iter().filter_map(|h| engine::parse_hex(h).ok()).collect()).unwrap_or_default() } else { self.colors.clone() };
+            let pal = self.shown_colors();
             let (fg, bg) = (pal.first().copied().unwrap_or([0, 0, 0]), pal.last().copied().unwrap_or([255, 255, 255]));
             for (off, c) in [(Vec2::new(10.0, 10.0), bg), (Vec2::new(2.0, 2.0), fg)] {
                 let sq = Rect::from_min_size(r.min + off, Vec2::splat(17.0));
@@ -1330,6 +1402,7 @@ impl eframe::App for App {
         let _ = canvas_rect;
 
         // ---- dialogs
+        self.gallery_window(&ctx);
         if let Some(text) = &mut self.hex_text {
             let mut open = true;
             let mut apply = false;
@@ -1399,6 +1472,9 @@ impl eframe::App for App {
                 ui.label("MIT licensed.");
             });
         }
+        if !ctx.input(|i| i.pointer.any_down()) {
+            self.remember(); // one undo step per gesture
+        }
         if self.busy {
             ctx.request_repaint();
         }
@@ -1407,6 +1483,11 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("recipe", self.recipe().to_string());
     }
+}
+
+/// A file that holds an animation.
+fn is_movie(p: &std::path::Path) -> bool {
+    media::is_video(p) || p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"))
 }
 
 fn select_name(s: Select) -> &'static str {
@@ -1606,7 +1687,8 @@ mod tests {
 
     #[test]
     fn looks_modes_and_ascii_work_through_the_ui() {
-        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 1000.0)).build_eframe(|cc| App::new(cc, None));
+        // tall enough that the Color section is on screen without scrolling
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 1600.0)).build_eframe(|cc| App::new(cc, None));
         let ctx = h.ctx.clone();
         h.state_mut().apply_recipe(&Value::Null);
         h.state_mut().load_image(&ctx, sample(), "sample.png".into());
@@ -1672,5 +1754,112 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert!(h.state().frame > f0 + 2, "animation renders continuously");
+    }
+
+    #[test]
+    fn stacked_algorithms_undo_keyframes_sound_and_gallery() {
+        // tall enough that every section is on screen without scrolling
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 3400.0)).build_eframe(|cc| App::new(cc, None));
+        let ctx = h.ctx.clone();
+        h.state_mut().apply_recipe(&Value::Null);
+        h.state_mut().load_image(&ctx, sample(), "sample.png".into());
+        rendered(&mut h);
+        for _ in 0..2 {
+            h.step();
+            h.get_by_label("+ Add Algorithm").click();
+            h.step();
+            h.step();
+        }
+        let r = rendered(&mut h);
+        let ids: Vec<&str> = r.settings.then.iter().map(|p| p.algorithm.as_str()).collect();
+        assert_eq!(ids, ["lines-h", "floyd-steinberg"]);
+        assert_eq!(r.settings.then[0].scale, 2);
+        h.state_mut().undo(true);
+        assert_eq!(h.state().settings.then.len(), 1);
+        h.state_mut().undo(false);
+        assert_eq!(h.state().settings.then.len(), 2);
+
+        // a surprise keeps the sound and the keyframes
+        // no card is wider than the dock: that would widen it on every frame
+        let x = |h: &Harness<App>| h.get_by_label("+ Add Algorithm").rect().min.x;
+        let x0 = x(&h);
+        h.state_mut().apply_recipe(&json!({"audio": {"echo": 40}, "then": [{}, {}], "layers": [{}, {"select": "group"}],
+            "keyframes": [{"time": 1, "set": {"scale": 4, "algorithm": "jarvis-judice-ninke", "chars": "ab", "invert": true}}]}));
+        for _ in 0..10 { h.step(); }
+        assert_eq!(x(&h), x0, "the dock keeps its width");
+        h.state_mut().settings.keyframes.clear();
+        h.step();
+        h.get_by_label("+ Add Keyframe").click();
+        h.step();
+        h.step();
+        assert_eq!(h.state().settings.keyframes.len(), 1);
+        assert!(h.state().moving() && h.state().anim_time() < 2.0);
+        h.get_by_label("Surprise Me").click();
+        h.step();
+        h.step();
+        assert_eq!(h.state().settings.audio, [("echo".to_string(), 40.0)]);
+        assert_eq!(h.state().settings.keyframes.len(), 1);
+
+        h.state_mut().settings.keyframes.clear();
+        h.get_by_label("Browse Algorithms…").click();
+        for _ in 0..200 { h.step(); }
+        h.get_by_label("Use Atkinson").click();
+        h.step();
+        h.step();
+        assert_eq!(h.state().settings.algorithm, "atkinson");
+        assert!(h.state().gallery.is_none());
+    }
+
+    #[test]
+    fn the_divider_moves_with_the_hand_tool_and_the_wheel() {
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 1000.0)).build_eframe(|cc| App::new(cc, None));
+        let ctx = h.ctx.clone();
+        h.state_mut().apply_recipe(&Value::Null);
+        h.state_mut().load_image(&ctx, sample(), "sample.png".into());
+        rendered(&mut h);
+        h.state_mut().compare = true;
+        h.step();
+        // the canvas sits between the tools (44 wide) and the dock
+        let (zoom, pan) = (h.state().zoom, h.state().pan);
+        let x = 44.0 + pan.x + 960.0 * zoom * 0.5;
+        let at = Pos2::new(x, 500.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        let button = |pressed, pos| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        h.input_mut().events.push(button(true, at));
+        h.step();
+        let to = at + Vec2::new(96.0 * zoom, 0.0);
+        h.input_mut().events.push(egui::Event::PointerMoved(to));
+        h.step();
+        h.step();
+        h.input_mut().events.push(button(false, to));
+        h.step();
+        assert!((h.state().split - 0.6).abs() < 0.01, "split {}", h.state().split);
+        assert_eq!(h.state().pan, pan, "the picture stays in place");
+    }
+
+    #[test]
+    fn a_video_keeps_playing_under_an_animation() {
+        if !media::has_ffmpeg() {
+            eprintln!("skipped: needs ffmpeg");
+            return;
+        }
+        let clip = std::env::temp_dir().join(format!("opendither-play-{}.mp4", std::process::id()));
+        let ok = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=20:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p"]).arg(&clip).status().map_or(false, |s| s.success());
+        assert!(ok);
+        let mut h = Harness::builder().with_size(Vec2::new(1500.0, 1000.0)).build_eframe(|cc| App::new(cc, Some(clip.clone())));
+        h.state_mut().apply_recipe(&Value::Null);
+        h.state_mut().set_driver(Driver::Pulse);
+        let mut seen = std::collections::HashSet::new();
+        let t = Instant::now();
+        while seen.len() < 10 && t.elapsed().as_secs() < 10 {
+            h.step();
+            if let Some(s) = &h.state().src { seen.insert(s.data.clone()); }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        h.state_mut().close();
+        let _ = std::fs::remove_file(&clip);
+        assert!(seen.len() >= 10, "only {} frames of the video were shown", seen.len());
     }
 }
