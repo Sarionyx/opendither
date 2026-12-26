@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.5.0 — sound, motion and stacked algorithms
+
+### New
+- **The web app exports whole videos.** *Export* used to save one image even with a video open. It now
+  saves an MP4 (H.264 and AAC) with every frame and the sound, using the browser's own encoders:
+  nothing is uploaded and FFmpeg is not needed. MOV files open too, even when the system gives them no type.
+  Browsers without a video encoder record the video in real time.
+- **Sound effects** for videos and audio files: corruption, low bitrate, downsample, bitcrush,
+  distortion, robot, tape wobble, hiss and crackle, telephone, muffle, echo and reverb. You hear them live in
+  the three apps, and exports include them. In recipes: `"audio": {"echo": 40}`; in the CLIs:
+  `--audio echo=40,reverb`, on audio files too; in the MCP servers, through the recipe. The three engines
+  give the same samples, bit for bit.
+- **Stacked algorithms**: a panel to add, reorder and tune algorithms that run on top of each other,
+  each with its own pixel size, strength, color mode and palette. Until now only recipe files could.
+- **17 new algorithms** (96 in total): Rain, Streaks, Crisscross, Fish Scales, Bubbles, Stairs, Hearts,
+  Ripples, Truchet Maze, Cells, Marble, Brushed Metal, Zebra, Column Shift, Block Shift, Wave Shift and Melt.
+- **Keyframes**: settings glide or switch over time, with five eases and a loop, on videos and on
+  still images. An animated still exports as a GIF or a video.
+- **Steady** keeps the dots still where a video's picture does not change.
+- **Layers that follow their colors** through a video: *Detect ▸ Colors* now fixes the found colors in the
+  recipe instead of finding new ones on each frame.
+- **10 new looks** (46 in total), three of them with sound, and **8 new palettes** (24 in total).
+- **Galleries** of algorithms and looks, previewed on your own image, and *Surprise Me* (R).
+- **Undo and redo** (Ctrl+Z, Ctrl+Shift+Z) in the three apps.
+- **SVG export**, and palette files: open GIMP `.gpl`, Lospec `.hex` and paint.net `.txt`, save `.gpl` and `.hex`.
+- **A link that holds your style**, from the web app's Edit menu. The style is in the part of the link that
+  browsers never send to a server.
+- The desktop apps export MOV videos too.
+
+### Changed
+- **The compare divider moves with any tool**: drag it, scroll over it, or use the arrow keys (web).
+- **A faster web app**: the JavaScript engine is quicker, live pictures are copied less, and dithering
+  stays off the page's main thread, so sliders react while a large image renders.
+
+### Fixes
+- Rust app: a video stopped showing new frames while a beat, the microphone or *Boil* animated it.
+- Web app: on a phone-sized screen, the Export button was cut off.
+- Python app: the small buttons that remove a layer and zoom the navigator were blank.
+
 ## 0.4.0 — solid foundations
 
 This release is about trust and upkeep rather than new effects: one source of truth, tests that

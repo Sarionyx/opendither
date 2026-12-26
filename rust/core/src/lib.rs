@@ -249,7 +249,7 @@ pub fn recipe_at(recipe: &Value, t: f64) -> Settings {
     let Some(last) = n.keyframes.last() else { return n };
     let mut t = t.max(0.0); // NaN gives 0 too
     if n.looped && last.time > 0.0 {
-        t -= last.time * (t / last.time).floor();
+        t = if (t / last.time).is_finite() { t - last.time * (t / last.time).floor() } else { 0.0 };
     }
     let mut j = n.to_json();
     let mut changes = Vec::new();

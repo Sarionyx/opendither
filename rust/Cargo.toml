@@ -1,6 +1,6 @@
 [package]
 name = "opendither"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "OpenDither: open-source image dithering. Rust CLI, MCP server and desktop app for Windows, macOS and Linux."
 license = "MIT"

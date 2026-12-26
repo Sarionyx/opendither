@@ -524,7 +524,7 @@ and layer recipes, `keyframes` is `[]` and `loop` is false.
 Otherwise:
 
 1. Let `t = max(t, 0)` and `T` the time of the last keyframe. If `loop` and `T > 0`,
-   `t = t - T * floor(t / T)`.
+   `t = t - T * floor(t / T)`, or 0 when `t / T` overflows.
 2. For every key `k` set by at least one keyframe, its points are `(0, N[k])` followed by
    `(time, value, ease)` of each keyframe that sets `k`, in order. Let `i` be the last point with
    `time ≤ t`.

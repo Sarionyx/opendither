@@ -70,7 +70,7 @@ def test_every_output_color_is_in_the_palette(img, algo, palette, mode):
 
 @SETTINGS
 @given(st.dictionaries(st.sampled_from(["algorithm", "palette", "scale", "contrast", "chars", "gamma", "layers",
-                                        "then", "colorMode", "adaptive", "lowpoly", "junk"]),
+                                        "then", "colorMode", "adaptive", "lowpoly", "keyframes", "loop", "audio", "junk"]),
                        st.one_of(st.none(), st.booleans(), st.integers(-10**9, 10**9), st.text(max_size=80),
                                  st.floats(allow_nan=True), st.lists(st.integers(), max_size=3))))
 def test_any_json_recipe_normalizes_to_a_fixed_point(recipe):
@@ -78,3 +78,32 @@ def test_any_json_recipe_normalizes_to_a_fixed_point(recipe):
     once = od.normalize_settings(recipe)
     assert od.normalize_settings(once) == once
     json.dumps(once)  # always serializable, so it can be saved as a recipe file
+
+
+JUNK = st.one_of(st.none(), st.booleans(), st.integers(-10**9, 10**9), st.text(max_size=8), st.floats(allow_nan=True))
+KEYFRAMES = st.lists(st.fixed_dictionaries({}, optional={
+    "time": st.one_of(st.floats(0, 10), JUNK), "ease": st.one_of(st.sampled_from(["linear", "ease-in", "ease-out", "ease-in-out", "step"]), JUNK),
+    "set": st.one_of(recipes(), st.dictionaries(st.sampled_from(["scale", "palette", "invert", "seed", "chars", "junk"]), JUNK)),
+}), max_size=4)
+
+
+@SETTINGS
+@given(recipes(), KEYFRAMES, st.booleans(), st.floats(allow_nan=True))
+def test_keyframes_give_a_normalized_recipe_at_any_time(recipe, keyframes, loop, t):
+    rec = dict(recipe, keyframes=keyframes, loop=loop)
+    once = od.normalize_settings(rec)
+    assert od.normalize_settings(once) == once
+    times = [k["time"] for k in once["keyframes"]]
+    assert times == sorted(times)
+    now = od.recipe_at(rec, t)
+    assert now["keyframes"] == [] and od.normalize_settings(now) == now
+
+
+@SETTINGS
+@given(st.dictionaries(st.sampled_from([e["id"] for e in od.AUDIO_EFFECTS] + ["junk"]), JUNK), st.integers(0, 3000),
+       st.integers(1, 2), st.integers(-2**40, 2**40))
+def test_sound_effects_keep_the_length(effects, n, channels, seed):
+    x = np.random.default_rng(1).integers(-32768, 32768, (n, channels)).astype(np.int16)
+    y = od.apply_audio(x, 8000, effects, seed)
+    assert y.shape == x.shape and y.dtype == np.int16
+    assert (y == od.apply_audio(x, 8000, effects, seed)).all()

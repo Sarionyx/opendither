@@ -20,7 +20,9 @@ preview uses a smaller proxy for big images; exports are always full resolution.
 
 Open a video or turn on the camera to dither it live, and press *Record* to save what you see.
 *Layers* detects the image's color groups or tones so you can style each one. *Animate* moves a
-setting with the microphone, the video's sound or a BPM pulse. Recording, video export and the
+setting with the microphone, the video's sound or a BPM pulse, and *Keyframes* over time. *Stacked
+Algorithms* runs more algorithms on the result, and *Sound* changes the video's sound. Ctrl+B and Ctrl+L
+browse the algorithms and looks as previews, R picks a random style, Ctrl+Z undoes. Recording, video export and the
 video-sound driver need [FFmpeg](https://ffmpeg.org); the app says how to install it when you first
 need it. Help ▸ Check for Updates opens the releases page (the app itself never goes online).
 
@@ -37,7 +39,10 @@ opendither photo.jpg -m original --scale 12          # pixelate in the original 
 opendither clip.mp4 --look signal-crash -o out.mp4   # video, sound kept (needs FFmpeg)
 opendither clip.mp4 --react media --amount 0.8       # the pixel size follows the sound
 opendither clip.mp4 --react pulse --bpm 128 --react-target contrast --boil
-opendither --list                                  # algorithms, looks, palettes
+opendither clip.mp4 --audio echo=40,reverb           # change the sound too
+opendither song.wav --audio corrupt=60 -o out.mp3    # or only a sound
+opendither photo.jpg -r keyframes.json -o art.gif    # a still image animated by its keyframes
+opendither --list                                  # algorithms, looks, palettes, sound effects
 ```
 
 ## MCP server (Claude Code)

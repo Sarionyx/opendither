@@ -257,7 +257,7 @@ def recipe_at(recipe, t):
     t = max(_num(t, 0.0), 0.0)
     T = K[-1]["time"]
     if N["loop"] and T > 0:
-        t = t - T * math.floor(t / T)
+        t = t - T * math.floor(t / T) if math.isfinite(t / T) else 0.0
     r = dict(N)
     for key in _MOVING + _SWITCHING:
         pts = [(0.0, N[key], "linear")] + [(k["time"], k["set"][key], k["ease"]) for k in K if key in k["set"]]

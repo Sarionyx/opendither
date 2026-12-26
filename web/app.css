@@ -223,7 +223,12 @@ input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px va
 .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); background: #111; border: 1px solid #444; padding: 7px 14px; border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.5); z-index: 120; }
 
 @media (max-width: 860px) {
-  main { grid-template-columns: 40px 1fr; grid-template-rows: 1fr 45%; }
+  #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: 30px auto minmax(0, 1fr) 22px; }
+  main { grid-template-columns: 40px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 45%; }
+  .optionsbar { flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+  .tool-indicator { display: none; }
+  .empty-card { padding: 20px 12px; }
+  .empty-card .row { flex-wrap: wrap; }
   .dock { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   .dock .panel-group:not(.grow) { display: none; }
   .menubar-title { display: none; }

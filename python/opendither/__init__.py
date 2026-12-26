@@ -30,7 +30,7 @@ from ._spec_data import AUDIO_EFFECTS
 from .palettes import LOOKS, PALETTES, find_look, find_palette
 from .sound import apply_audio
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def dither_file(src, dst=None, settings=None, export_scale=1, **kw):

@@ -83,7 +83,16 @@ OpenDither.dither(imageData, {
 OpenDither.detectGroups(imageData, 4); // the 4 group colors, as hex
 ```
 
-Also exported: `algorithms`, `looks`, `palettes`, `defaults`, `kernels`, `normalizeSettings`,
+Animation and sound work on plain data too (see `spec/ALGORITHMS.md` §14 and §16):
+
+```js
+OpenDither.recipeAt(recipe, 1.5);              // the recipe with its keyframes applied at 1.5 s
+OpenDither.applyAudio([left, right], 48000, { echo: 40, bitcrush: 60 }, seed); // Int16Array channels
+OpenDither.toSVG(result);
+OpenDither.paletteFile(['#000000', '#ffffff'], 'gpl');  // and readPaletteFile(text)
+```
+
+Also exported: `audioEffects`, `steady`, `duration`, `algorithms`, `looks`, `palettes`, `defaults`, `kernels`, `normalizeSettings`,
 `resolvePalette`, `parseColor`, `toHex`, `medianCut`, `detectGroups`, `getMatrix`.
 
 ## Tests

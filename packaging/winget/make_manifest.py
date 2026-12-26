@@ -60,7 +60,7 @@ License: MIT
 LicenseUrl: {REPO}/blob/main/LICENSE
 ShortDescription: Free and open-source dithering for images, videos and your camera.
 Description: >-
-  OpenDither turns images, videos and your camera into dithered art: 79 algorithms, palettes,
+  OpenDither turns images, videos and your camera into dithered art: 96 algorithms, palettes,
   layers, ASCII art and low-poly. It installs the desktop app (OpenDither), the command-line tool
   (opendither-cli) and an MCP server for AI assistants (opendither-mcp). Video needs FFmpeg.
 Moniker: opendither

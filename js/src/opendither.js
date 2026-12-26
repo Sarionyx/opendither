@@ -12,7 +12,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.5.0';
 
   // ---------------------------------------------------------------- data
 
@@ -409,7 +409,7 @@
     t = num(t, 0);
     if (t < 0) t = 0;
     var T = K[K.length - 1].time;
-    if (N.loop && T > 0) t = t - T * Math.floor(t / T);
+    if (N.loop && T > 0) t = isFinite(t / T) ? t - T * Math.floor(t / T) : 0;
     var r = Object.assign({}, N);
     MOVING.concat(SWITCHING).forEach(function (key) {
       var pts = [{ time: 0, v: N[key], ease: 'linear' }];

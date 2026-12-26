@@ -872,6 +872,8 @@ mod tests {
         assert_eq!(animate(&k, &Anim::default(), 0.0, 0, 1.0)["scale"].as_f64(), Some(6.0));
         assert_eq!(animation_times(&k, 2.0, None), vec![0.0, 0.5, 1.0, 1.5, 2.0]);
         assert_eq!(animation_times(&json!({"loop": true, "keyframes": [{"time": 1}]}), 2.0, None), vec![0.0, 0.5]);
+        // a loop so short that t / T overflows starts again at 0
+        assert_eq!(animate(&json!({"loop": true, "keyframes": [{"time": 1e-320, "set": {"scale": 9}}]}), &Anim::default(), 0.0, 0, 1.0)["scale"], json!(1));
         assert!((pulse(0.25, 120.0) - (-2.5f64).exp()).abs() < 1e-12);
         assert_eq!(smooth(0.2, 0.9), 0.9);
         assert!((smooth(0.9, 0.0) - 0.792).abs() < 1e-12);

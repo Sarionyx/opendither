@@ -4,18 +4,18 @@ Plans change with feedback: [open an issue](https://github.com/Sarionyx/opendith
 to suggest something or to say what matters most to you. Within each stage, items are in order of
 priority, judged by how many people they help against how much they cost to build and maintain.
 
-## Now (0.4.x): make what exists solid
+## Now (0.5.x): make what exists solid
 
 1. **Fix what testers find.** The [Help test OpenDither](https://github.com/Sarionyx/opendither/issues/new/choose)
    form collects reports from Windows, macOS and Linux; bugs found there come first.
 2. **winget package**: `winget install Sarionyx.OpenDither`, once Microsoft approves it.
-3. **Linux feedback**: 0.4.0 is the first native Linux build. Wayland, scaling and drivers need
+3. **Linux feedback**: 0.4.0 was the first native Linux build. Wayland, scaling and drivers need
    real-world testing.
 
-## Next (0.5): richer animation and video
+## Next (0.6): finer control
 
-1. **Keyframes**, and several animated settings at once.
-2. **Layers that follow motion** in videos, instead of being detected once.
+1. **Keyframes for layers, stacked algorithms and sound**: they are fixed for the whole video today.
+2. **Trim and crop** a video before exporting it.
 3. **Edge-aware low-poly**, so it can leave *experimental*.
 4. **ARM64 builds** for Linux and Windows.
 

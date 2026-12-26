@@ -59,7 +59,7 @@ def main():
     # 2. algorithm grid: small crops shown at 2x (nearest) so GitHub's downscaling can't blur the patterns
     crop = src.resize((480, 320), Image.LANCZOS).crop((40, 50, 200, 170))
     algos = ["floyd-steinberg", "atkinson", "riemersma", "knoll-8", "blue-noise", "halftone-16",
-             "engrave", "isolines", "sunburst", "vortex", "weave-8", "waves-16"]
+             "engrave", "vortex", "ripples", "truchet", "marble", "heart-16"]
     names = {a["id"]: a["name"] for a in od.ALGORITHMS}
     cols, tw, th, gap = 4, crop.width * 2, crop.height * 2, 6
     grid = Image.new("RGB", (cols * tw + (cols - 1) * gap, 3 * th + 2 * gap), (24, 24, 24))
