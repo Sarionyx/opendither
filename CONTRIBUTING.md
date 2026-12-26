@@ -38,6 +38,7 @@ Everything the engines share lives in `spec/`, and only there:
 | file | what |
 |------|------|
 | `spec/algorithms.json` | algorithm ids, names and groups, in menu order |
+| `spec/audio-effects.json` | sound effect ids and names, in the order they are applied |
 | `spec/palettes.json` | built-in palettes |
 | `spec/looks.json` | ready-made looks |
 | `spec/ascii-font.json` | the 8×8 font of ASCII art (made by `spec/tools/make_font.py`) |
