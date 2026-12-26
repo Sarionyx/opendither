@@ -6,7 +6,7 @@
   <!-- Only our own scripts run, and the page cannot send data anywhere (connect-src 'none'). -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src blob:; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>OpenDither</title>
-  <meta name="description" content="Free, open-source dithering studio for images, video and the camera. 79 algorithms, layers, low-poly, symbols, sound-reactive animation. Runs entirely in your browser.">
+  <meta name="description" content="Free, open-source dithering studio for images, video and the camera. 96 algorithms you can stack, MP4 export, sound effects, layers, keyframes, low-poly, symbols. Runs entirely in your browser.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23111'/%3E%3Cg fill='%2378b4ff'%3E%3Crect x='3' y='3' width='2' height='2'/%3E%3Crect x='7' y='3' width='2' height='2'/%3E%3Crect x='11' y='3' width='2' height='2'/%3E%3Crect x='5' y='7' width='2' height='2'/%3E%3Crect x='9' y='7' width='2' height='2'/%3E%3Crect x='3' y='11' width='2' height='2'/%3E%3Crect x='7' y='11' width='2' height='2'/%3E%3Crect x='11' y='11' width='2' height='2'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
 </head>
@@ -22,18 +22,28 @@
           <button data-cmd="open">Open…<kbd>Ctrl+O</kbd></button>
           <button data-cmd="sample">Open Sample Image</button>
           <button data-cmd="webcam">Live Webcam</button>
-          <button data-cmd="record">Record Video (WebM)</button>
+          <button data-cmd="record">Record What Plays (WebM)</button>
           <hr>
-          <button data-cmd="export">Export Frame…<kbd>Ctrl+S</kbd></button>
+          <button data-cmd="export">Export…<kbd>Ctrl+S</kbd></button>
+          <button data-cmd="export-video">Export Video (MP4)…</button>
+          <button data-cmd="export-frame">Export This Frame as an Image</button>
           <hr>
+          <button data-cmd="share-link">Copy a Link to This Style</button>
           <button data-cmd="import-recipe">Import Recipe…</button>
           <button data-cmd="export-recipe">Save Recipe…</button>
         </div>
       </div>
       <div class="menu" data-menu="edit"><button>Edit</button>
         <div class="menu-pop">
+          <button data-cmd="undo">Undo<kbd>Ctrl+Z</kbd></button>
+          <button data-cmd="redo">Redo<kbd>Ctrl+Shift+Z</kbd></button>
+          <hr>
           <button data-cmd="copy">Copy Result<kbd>Ctrl+C</kbd></button>
           <button data-cmd="paste">Paste Image<kbd>Ctrl+V</kbd></button>
+          <hr>
+          <button data-cmd="browse-algorithms">Browse Algorithms…</button>
+          <button data-cmd="browse-looks">Browse Looks…</button>
+          <button data-cmd="surprise">Surprise Me<kbd>R</kbd></button>
           <hr>
           <button data-cmd="reset">Reset All Settings</button>
         </div>
@@ -77,7 +87,7 @@
     <div class="spacer"></div>
     <span class="busy" id="busy" hidden><i></i>Rendering</span>
     <button class="btn" data-cmd="play" id="playBtn" hidden>Pause</button>
-    <button class="btn" data-cmd="record" id="recBtn" title="Record the dithered output to a WebM video, with the video's sound">Record</button>
+    <button class="btn" data-cmd="record" id="recBtn" title="Record what plays, live, to a WebM video. Export saves a whole video as MP4.">Record</button>
     <button class="btn" data-cmd="webcam" id="camBtn" title="Live dithered camera. Press again to freeze the frame.">Webcam</button>
     <button class="btn" data-cmd="open">Open</button>
     <button class="btn primary" data-cmd="export">Export</button>
@@ -106,7 +116,7 @@
           <canvas id="origCanvas"></canvas>
           <canvas id="outCanvas"></canvas>
         </div>
-        <div class="split" id="split"><span></span></div>
+        <div class="split" id="split" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" title="Drag, or scroll here, to move the divider"><span></span></div>
         <div class="empty" id="empty">
           <div class="empty-card">
             <div class="empty-art" aria-hidden="true"></div>
@@ -187,10 +197,12 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
-<input type="file" id="fileInput" accept="image/*,video/*" hidden>
+<input type="file" id="fileInput" accept="image/*,video/*,.mov,.mkv,.m4v" hidden>
+<input type="file" id="paletteInput" accept=".gpl,.hex,.txt" hidden>
 <input type="file" id="recipeInput" accept=".json,application/json" hidden>
 
 <script src="../js/src/opendither.js"></script>
+<script src="video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

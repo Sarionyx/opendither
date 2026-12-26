@@ -1,12 +1,12 @@
 {
   "name": "opendither",
   "version": "0.4.0",
-  "description": "Open-source dithering for images and video frames: 79 algorithms, layers, low-poly, ASCII art, palettes, zero dependencies. Library + <open-dither> web component.",
+  "description": "Open-source dithering for images and video frames: 96 algorithms, layers, low-poly, ASCII art, palettes, zero dependencies. Library + <open-dither> web component.",
   "main": "src/opendither.js",
   "browser": "src/opendither.js",
   "files": ["src"],
   "scripts": {
-    "test": "node test/vectors.cjs && node test/sanity.cjs",
+    "test": "node test/vectors.cjs && node test/sanity.cjs && node test/video.cjs",
     "vectors": "node test/vectors.cjs --write"
   },
   "keywords": ["dither", "dithering", "floyd-steinberg", "atkinson", "bayer", "halftone", "pixel-art", "image", "web-component"],

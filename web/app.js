@@ -35,16 +35,39 @@
   };
 
   // ------------------------------------------------------------------ rendering engine (worker with fallback)
-  var worker = null, busy = false, pending = false, jobId = 0, engine = 'main thread';
+  var worker = null, busy = false, pending = false, jobId = 0, engine = 'main thread', steadyState = null, lastUi = 0;
+  // A render uses the loaded image (the preview) or one sent with it (video export, which gets it back).
+  var WORKER_SRC = 'var OpenDither=(' + OD.__factorySource + ')();var img=null,st=null;onmessage=function(e){var m=e.data;try{' +
+    'if(m.type==="load"){img=m.image;return;}' +
+    'if(m.type==="audio"){var c=OpenDither.applyAudio(m.channels,m.rate,m.effects,m.seed);postMessage({id:m.id,channels:c},c.map(function(x){return x.buffer;}));return;}' +
+    'var src=m.image||img,r=OpenDither.dither(src,m.settings);if(!m.image)st=OpenDither.steady(st,src,r,m.settings,m.steady);' +
+    'var out={id:m.id,data:r.data,width:r.width,height:r.height,palette:r.palette,text:r.text,ms:r.ms},list=[r.data.buffer];' +
+    'if(m.image){out.source=src.data;list.push(src.data.buffer);}postMessage(out,list);' +
+    '}catch(err){postMessage({id:m.id,error:String(err&&err.message||err)});}};';
+
+  function newWorker() { return new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' }))); }
+
+  /** `n` workers that share a queue; run() resolves with the worker's answer. */
+  function makePool(n) {
+    var free = [], queue = [], all = [];
+    for (var i = 0; i < n; i++) all.push(newWorker());
+    free = all.slice();
+    function next() {
+      if (!free.length || !queue.length) return;
+      var w = free.pop(), job = queue.shift();
+      w.onmessage = function (e) { free.push(w); next(); if (e.data.error) job.no(new Error(e.data.error)); else job.ok(e.data); };
+      w.onerror = function (e) { free.push(w); next(); job.no(new Error(e.message || 'The renderer stopped')); };
+      w.postMessage(job.msg, job.list || []);
+    }
+    return {
+      run: function (msg, list) { return new Promise(function (ok, no) { queue.push({ msg: msg, list: list, ok: ok, no: no }); next(); }); },
+      close: function () { all.forEach(function (w) { w.terminate(); }); }
+    };
+  }
 
   function initWorker() {
     try {
-      var src = 'var OpenDither=(' + OD.__factorySource + ')();var img=null;' +
-        'onmessage=function(e){var m=e.data;if(m.type==="load"){img=m.image;return;}' +
-        'try{var r=OpenDither.dither(img,m.settings);postMessage({id:m.id,data:r.data,width:r.width,height:r.height,palette:r.palette,text:r.text,ms:r.ms},[r.data.buffer]);}' +
-        'catch(err){postMessage({id:m.id,error:String(err&&err.message||err)});}};';
-      var url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-      worker = new Worker(url);
+      worker = newWorker();
       worker.onmessage = function (e) { onResult(e.data); };
       worker.onerror = function () {
         worker = null; engine = 'main thread'; busy = false; updateStatus(); requestRender();
@@ -64,18 +87,18 @@
     if (!state.image) return;
     if (busy) { pending = true; return; }
     busy = true;
-    var id = ++jobId, settings = frameRecipe();
+    var id = ++jobId, settings = frameRecipe(), hold = state.anim.steady;
     state.frame = (state.frame + 1) | 0;
     // live sources render continuously: the spinner would only flicker
     var t = state.live || animating() ? 0 : setTimeout(function () { el.busy.hidden = false; }, 120);
     var done = function (msg) { clearTimeout(t); el.busy.hidden = true; return msg; };
     if (worker) {
       worker.__done = done;
-      worker.postMessage({ type: 'render', id: id, settings: settings });
+      worker.postMessage({ type: 'render', id: id, settings: settings, steady: hold });
     } else {
       setTimeout(function () {
         var msg;
-        try { var r = OD.dither(state.image, settings); msg = { id: id, data: r.data, width: r.width, height: r.height, palette: r.palette, text: r.text, ms: r.ms }; }
+        try { var r = OD.dither(state.image, settings); steadyState = OD.steady(steadyState, state.image, r, settings, hold); msg = { id: id, data: r.data, width: r.width, height: r.height, palette: r.palette, text: r.text, ms: r.ms }; }
         catch (err) { msg = { id: id, error: String(err.message || err) }; }
         onResult(done(msg));
       }, 0);
@@ -87,17 +110,22 @@
     busy = false;
     if (msg.error) toast(msg.error);
     else if (state.image && msg.width === state.image.width && msg.height === state.image.height) {
-      var img = new ImageData(new Uint8ClampedArray(msg.data), msg.width, msg.height);
+      var img = new ImageData(msg.data instanceof Uint8ClampedArray ? msg.data : new Uint8ClampedArray(msg.data), msg.width, msg.height);
       el.out.getContext('2d').putImageData(img, 0, 0);
       state.result = img;
       state.extracted = state.settings.adaptive ? msg.palette : null;
       state.lastMs = msg.ms;
       state.lastPalette = msg.palette;
       state.lastText = msg.text || null;
-      if (state.settings.adaptive) renderSwatches();
-      updateSwatchStack();
-      drawNavigator();
-      updateStatus();
+      // a moving picture comes first: the panels around it follow a few times a second
+      var now = performance.now();
+      if (!(state.live || animating()) || now - lastUi > 250) {
+        lastUi = now;
+        if (state.settings.adaptive) renderSwatches();
+        updateSwatchStack();
+        drawNavigator();
+        updateStatus();
+      }
     }
     if (pending) { pending = false; requestRender(); }
   }
@@ -205,7 +233,7 @@
     var a = state.settings.algorithm;
     return !!OD.kernels[a] || algoInfo(a).group === 'Glitch' || /^(floyd-noise|floyd-blue|edge-floyd)$/.test(a);
   }
-  var SEEDED = /^(random|triangular|rgb-noise|floyd-noise|value-noise|clouds|block-noise|line-noise|column-noise|row-shift)$/;
+  var SEEDED = /^(random|triangular|rgb-noise|floyd-noise|value-noise|clouds|block-noise|line-noise|column-noise|row-shift|truchet|cells|marble|brushed|zebra|column-shift|block-shift|melt)$/;
   function usesSeed() { return SEEDED.test(state.settings.algorithm) || state.settings.lowpoly >= 2; }
   function algoSelect() {
     var sel = h('select'), groups = {};
@@ -218,7 +246,10 @@
 
   function buildPanel() {
     // ---- Dither
-    var s0 = section('Looks');
+    var surprise = h('span', { class: 'extra', text: 'Surprise Me', title: 'A random style (R). Undo with Ctrl+Z.', style: 'cursor:pointer' });
+    surprise.addEventListener('click', function (e) { e.stopPropagation(); surpriseMe(); });
+    var s0 = section('Looks', surprise);
+    s0.appendChild(h('button', { class: 'btn small', text: 'Browse Looks with Previews…', 'data-cmd': 'browse-looks' }));
     var looksBox = h('div', { class: 'looks' });
     OD.looks.forEach(function (look) {
       var b = h('button', { class: 'btn small', text: look.name, title: 'Apply the ' + look.name + ' look (replaces current settings)' });
@@ -231,6 +262,7 @@
     var algoSel = algoSelect();
     algoSel.addEventListener('change', function () { set('algorithm', algoSel.value); });
     s1.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Algorithm' }), algoSel]));
+    s1.appendChild(h('button', { class: 'btn small', text: 'Browse Algorithms with Previews…', 'data-cmd': 'browse-algorithms' }));
     onSync(function () { algoSel.value = state.settings.algorithm; });
 
     slider(s1, {
@@ -298,7 +330,9 @@
       state.colors = state.extracted.slice(); state.presetId = null; state.settings.adaptive = 0;
       renderSwatches(); syncAll(); requestRender();
     });
-    s3.appendChild(h('div', { class: 'pal-actions' }, [keepBtn, hexBtn]));
+    var palIn = h('button', { class: 'btn small', text: 'Import…', title: 'A palette file: GIMP .gpl or Lospec .hex', 'data-cmd': 'import-palette' });
+    var palOut = h('button', { class: 'btn small', text: 'Save…', title: 'Save these colors as a GIMP palette (.gpl)', 'data-cmd': 'export-palette' });
+    s3.appendChild(h('div', { class: 'pal-actions' }, [keepBtn, hexBtn, palIn, palOut]));
     onSync(function () { keepBtn.hidden = !state.settings.adaptive; });
 
     slider(s3, {
@@ -307,7 +341,9 @@
       labelFn: function () { return state.settings.adaptive ? 'Adaptive' : 'Adaptive (off)'; }
     });
 
+    buildPasses();
     buildLayers();
+    buildSound();
     buildAnimate();
 
     // ---- Output
@@ -324,25 +360,124 @@
       toSetting: function (d) { return d < 2 ? 0 : d; },
       labelFn: function () { return state.settings.lowpoly ? 'Low-poly (beta)' : 'Low-poly (off)'; }
     });
-    var passInfo = h('span', { class: 'hint' }), passDrop = h('button', { class: 'btn small', text: 'Remove' });
-    var passRow = h('div', { class: 'field' }, [h('label', { text: 'Passes' }), h('div', { class: 'row', style: 'justify-content:space-between' }, [passInfo, passDrop])]);
-    passDrop.title = 'Layered passes come from recipes and Looks; edit them in the Recipe tab';
-    passDrop.addEventListener('click', function () { set('then', []); });
-    s4.appendChild(passRow);
-    onSync(function () { var n = (state.settings.then || []).length; passRow.hidden = !n; passInfo.textContent = '+' + n + ' layered pass' + (n > 1 ? 'es' : ''); });
     var exScale = h('select');
     [1, 2, 3, 4, 6, 8].forEach(function (v) { exScale.appendChild(h('option', { value: v, text: v + '×' })); });
     exScale.addEventListener('change', function () { state.exportScale = Number(exScale.value); updateStatus(); });
     s4.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Export Scale' }), exScale]));
     var exFmt = h('select');
-    [['image/png', 'PNG'], ['image/webp', 'WebP (lossless)'], ['image/jpeg', 'JPEG'], ['text/plain', 'ASCII text (.txt)']].forEach(function (f) { exFmt.appendChild(h('option', { value: f[0], text: f[1] })); });
+    [['image/png', 'PNG'], ['image/webp', 'WebP (lossless)'], ['image/jpeg', 'JPEG'], ['image/svg+xml', 'SVG (vector)'], ['text/plain', 'ASCII text (.txt)']].forEach(function (f) { exFmt.appendChild(h('option', { value: f[0], text: f[1] })); });
     exFmt.addEventListener('change', function () { state.exportFormat = exFmt.value; });
-    s4.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Format' }), exFmt]));
+    s4.appendChild(h('div', { class: 'field' }, [h('label', { text: 'Image Format' }), exFmt]));
 
     onSync(updateEmbed);
     onSync(updateRecipeBox);
     onSync(updateStatus);
     onSync(updateSwatchStack);
+    onSync(refreshSound);
+    onSync(rememberSoon);
+  }
+
+  // ------------------------------------------------------------------ stacked algorithms: the recipe's `then` (spec §11)
+  var passesBox, passesShown = null;
+
+  function editPass(i, patch) {
+    var passes = state.settings.then.slice();
+    passes[i] = patch.look ? patch : Object.assign({}, passes[i], patch);
+    set('then', passes);
+  }
+
+  function buildPasses() {
+    var add = h('span', { class: 'extra', text: '+ Add', title: 'Run another algorithm on top of the result', style: 'cursor:pointer' });
+    add.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var passes = state.settings.then || [];
+      if (passes.length >= 8) return toast('8 stacked algorithms at most');
+      // same dots on top of dots would change nothing: start with a larger pixel size
+      set('then', passes.concat([Object.assign(baseStyle(DETECT_STYLES[passes.length + 2]), { scale: Math.min(64, Math.max(2, state.settings.scale * 2)) })]));
+    });
+    var s = section('Stacked Algorithms', add);
+    passesBox = h('div', { class: 'layers' });
+    s.appendChild(passesBox);
+    onSync(function () {
+      var passes = state.settings.then || [], key = JSON.stringify(passes);
+      if (key === passesShown) return;
+      passesShown = key;
+      passesBox.innerHTML = '';
+      if (!passes.length) passesBox.appendChild(h('p', { class: 'hint', text: 'Add algorithms that run one after the other, each on the result of the one before.' }));
+      passes.forEach(function (p, i) { passesBox.appendChild(passCard(p, i, passes.length)); });
+    });
+  }
+
+  function numberField(value, min, max, step, title, commit) {
+    var n = h('input', { type: 'number', min: min, max: max, step: step, value: value, title: title });
+    n.style.width = '48px';
+    n.addEventListener('change', function () { commit(Math.min(max, Math.max(min, Number(n.value) || 0))); });
+    return n;
+  }
+  function picker(options, value, commit, title) {
+    var sel = h('select', title ? { title: title } : {});
+    options.forEach(function (o) { sel.appendChild(h('option', { value: o[0], text: o[1] })); });
+    sel.value = value;
+    sel.addEventListener('change', function () { commit(sel.value); });
+    return sel;
+  }
+  function palettePicker(value, commit) {
+    var list = OD.palettes.map(function (p) { return [p.id, p.name]; }), known = typeof value === 'string' && OD.palettes.some(function (p) { return p.id === value; });
+    if (!known) list.unshift(['__own', 'Custom']);
+    list.push(['__panel', 'Same as the Color panel']);
+    return picker(list, known ? value : '__own', function (v) { if (v !== '__own') commit(v === '__panel' ? basePalette() : v); });
+  }
+
+  function passCard(p, i, count) {
+    var n = OD.normalizeSettings({ then: [p] }).then[0];
+    var style = styleSelect();
+    style.value = typeof p.look === 'string' ? 'look:' + p.look : 'algo:' + n.algorithm;
+    style.addEventListener('change', function () {
+      var v = style.value;
+      editPass(i, v.indexOf('look:') === 0 ? { look: v.slice(5) } : Object.assign({}, n, { algorithm: v.slice(5) }));
+    });
+    var move = function (d) {
+      var passes = state.settings.then.slice(), one = passes.splice(i, 1)[0];
+      passes.splice(i + d, 0, one);
+      set('then', passes);
+    };
+    var up = h('button', { class: 'icon-btn', text: '↑', title: 'Run earlier' }), down = h('button', { class: 'icon-btn', text: '↓', title: 'Run later' });
+    var del = h('button', { class: 'icon-btn', text: '×', title: 'Remove' });
+    up.disabled = i === 0; down.disabled = i === count - 1;
+    up.addEventListener('click', function () { move(-1); });
+    down.addEventListener('click', function () { move(1); });
+    del.addEventListener('click', function () { var ps = state.settings.then.slice(); ps.splice(i, 1); set('then', ps); });
+    var pal = palettePicker(n.palette, function (v) { editPass(i, Object.assign({}, n, { palette: v, adaptive: 0 })); });
+    pal.disabled = n.colorMode === 'original';
+    return h('div', { class: 'layer' }, [
+      h('div', { class: 'layer-head' }, [h('span', { class: 'layer-n', text: String(i + 2) }), style, up, down, del]),
+      h('div', { class: 'field' }, [h('label', { text: 'Pixel Size' }), h('div', { class: 'row', style: 'justify-content:flex-start;gap:6px' }, [
+        numberField(n.scale, 1, 64, 1, 'Pixel size of this algorithm', function (v) { editPass(i, Object.assign({}, n, { scale: Math.trunc(v) })); }), h('span', { style: 'white-space:nowrap', text: 'Strength %' }),
+        numberField(Math.round(n.strength * 100), 0, 200, 5, 'Strength of this algorithm', function (v) { editPass(i, Object.assign({}, n, { strength: v / 100 })); })])]),
+      h('div', { class: 'field' }, [h('label', { text: 'Colors' }), h('div', { class: 'pair' }, [
+        picker([['luminance', 'Luminance'], ['rgb', 'RGB'], ['original', 'Original']], n.colorMode, function (v) { editPass(i, Object.assign({}, n, { colorMode: v })); }, 'Color mode'), pal])])
+    ]);
+  }
+
+  // ------------------------------------------------------------------ sound effects of a video (spec §16)
+  function buildSound() {
+    var off = h('span', { class: 'extra', text: 'Reset', title: 'Turn every sound effect off', style: 'cursor:pointer' });
+    off.addEventListener('click', function (e) { e.stopPropagation(); set('audio', {}); });
+    var s = section('Sound', off), hint = h('p', { class: 'hint' });
+    s.appendChild(hint);
+    var fx = OD.audioEffects.map(function (e) {
+      var row = slider(s, {
+        store: { get value() { return (state.settings.audio || {})[e.id] || 0; } }, key: 'value', label: e.name, min: 0, max: 100, step: 1, def: 0,
+        onSet: function (_, v) { var a = Object.assign({}, state.settings.audio); a[e.id] = v; if (!v) delete a[e.id]; set('audio', a); }
+      });
+      row.title = e.hint;
+      return row;
+    });
+    onSync(function () {
+      var video = state.live && !state.live.stream;
+      hint.textContent = video ? 'Effects on the sound of the video, heard here and saved in the export.' : 'Open a video to change its sound.';
+      fx.forEach(function (row) { row.classList.toggle('disabled', !video && !Object.keys(state.settings.audio || {}).length); });
+    });
   }
 
   // ------------------------------------------------------------------ layers (spec §13)
@@ -384,8 +519,9 @@
     var byColor = h('button', { class: 'btn small', text: 'Colors', title: 'One layer per main color of the image' });
     var byTone = h('button', { class: 'btn small', text: 'Tones', title: 'One layer per brightness band' });
     byColor.addEventListener('click', function () {
-      var k = Number(nSel.value), layers = [];
-      for (var g = 0; g < k; g++) layers.push({ select: 'group', groups: k, group: g, recipe: baseStyle(DETECT_STYLES[g]) });
+      // the found colors are kept in the layers, so they follow those colors through a video (spec §13)
+      var colors = groupSwatches(Number(nSel.value)), k = colors.length || Number(nSel.value), layers = [];
+      for (var g = 0; g < k; g++) layers.push({ select: 'group', groups: k, group: g, colors: colors, recipe: baseStyle(DETECT_STYLES[g]) });
       setLayers(layers);
     });
     byTone.addEventListener('click', function () {
@@ -430,7 +566,7 @@
     typeSel.value = n.select;
     typeSel.addEventListener('change', function () {
       var v = typeSel.value, r = SELECT_RANGES[v] || [0, 255];
-      editLayer(i, { select: v, min: r[0], max: r[1], groups: 4, group: 0 });
+      editLayer(i, { select: v, min: r[0], max: r[1], groups: 4, group: 0, colors: [] });
     });
     var del = h('button', { class: 'icon-btn', text: '×', title: 'Remove layer' });
     del.addEventListener('click', function () { var ls = state.settings.layers.slice(); ls.splice(i, 1); setLayers(ls); });
@@ -440,9 +576,9 @@
       var cnt = h('select', { title: 'Number of color groups' });
       for (var g = 2; g <= 16; g++) cnt.appendChild(h('option', { value: g, text: String(g) }));
       cnt.value = n.groups; cnt.style.width = '44px';
-      cnt.addEventListener('change', function () { editLayer(i, { groups: Number(cnt.value), group: 0 }); });
+      cnt.addEventListener('change', function () { var v = Number(cnt.value); editLayer(i, { groups: v, group: 0, colors: n.colors.length ? groupSwatches(v) : [] }); });
       var sw = h('div', { class: 'groups' });
-      var cols = groupSwatches(n.groups);
+      var cols = n.colors.length ? n.colors : groupSwatches(n.groups);
       cols.forEach(function (c, k) {
         var b = h('button', { class: 'sw' + (k === n.group ? ' on' : ''), style: 'background:' + c, title: 'Group ' + (k + 1) + ' ' + c });
         b.addEventListener('click', function () { editLayer(i, { group: k }); });
@@ -493,20 +629,37 @@
     ['seed', 'Seed', function (v, L) { return v + Math.round(L * 1000); }],
     ['invert', 'Flash (invert)', function (v, L) { return L > 0.5 ? !v : v; }]
   ];
-  state.anim = { source: 'off', target: 'scale', amount: 0.6, bpm: 120, boil: false, level: 0 };
+  state.anim = { source: 'off', target: 'scale', amount: 0.6, bpm: 120, boil: false, level: 0, steady: 0 };
   var audio = null; // { ctx, mic: {stream, node, analyser}, media: {node, analyser}, dest }
 
-  function animating() { return state.anim.source !== 'off' || state.anim.boil; }
+  function keyed() { return (state.settings.keyframes || []).length > 0; }
+  function animating() { return state.anim.source !== 'off' || state.anim.boil || keyed(); }
+
+  /** The recipe of one frame (spec §14): the keyframes at `t` seconds, then the level, then the boil. */
+  function animate(s, t, level, frame) {
+    var a = state.anim;
+    if ((s.keyframes || []).length) s = OD.recipeAt(s, t);
+    if (a.source !== 'off') {
+      var target = TARGETS.filter(function (x) { return x[0] === a.target; })[0];
+      s[a.target] = target[2](s[a.target], level * a.amount);
+    }
+    if (a.boil) s.seed = (s.seed + frame) | 0;
+    return s;
+  }
+
+  /** Seconds into the animation: the video's position, else the time since it started. */
+  var t0 = performance.now();
+  function animTime() {
+    if (state.live && !state.live.stream) return state.live.video.currentTime;
+    var t = (performance.now() - t0) / 1000, d = OD.duration(state.settings);
+    return d > 0 && !state.settings.loop ? t % (d + 1) : t; // the preview replays, holding the last keyframe for a second
+  }
 
   /** The recipe sent to the renderer: the panel's settings plus this frame's animation. */
   function frameRecipe() {
-    var s = recipe(), a = state.anim;
-    if (a.source !== 'off') {
-      var t = TARGETS.filter(function (x) { return x[0] === a.target; })[0];
-      s[a.target] = t[2](s[a.target], a.level * a.amount);
-    }
-    if (a.boil) s.seed = (s.seed + state.frame) | 0;
-    return s;
+    var t = animTime();
+    if (keyed() && state.keyTime) state.keyTime.textContent = t.toFixed(1) + ' s';
+    return animate(recipe(), t, state.anim.level, state.frame);
   }
 
   function audioCtx() {
@@ -542,12 +695,13 @@
   }
   /** A video's sound plays through the audio graph so it can drive the animation and be recorded. */
   // Only once the audio context runs: a video routed into a suspended context stalls.
-  function attachMediaAudio(video) {
+  function attachMediaAudio(media) {
     if (!audioCtx()) return;
     audio.ctx.resume().then(function () {
-      if (!state.live || state.live.video !== video || audio.media) return;
+      if (!state.live || (state.live.audio || state.live.video) !== media || audio.media) return;
       try {
-        var node = audio.ctx.createMediaElementSource(video);
+        // an element can only be given to the audio graph once
+        var node = media.odNode || (media.odNode = audio.ctx.createMediaElementSource(media));
         node.connect(audio.ctx.destination);
         node.connect(audio.dest);
         audio.media = analyserFor(node);
@@ -556,6 +710,78 @@
   }
   function detachMediaAudio() {
     if (audio && audio.media) { audio.media.node.disconnect(); audio.media = null; }
+  }
+
+  // ---- the sound of a video with its effects: a processed copy plays along with the muted video
+  var SOUND_RATE = 48000, soundTimer = 0, soundPool = null;
+
+  /** The video's own sound as 16-bit samples, or null. */
+  // ponytail: the whole track is held in memory, about 11 MB per minute
+  function soundTrack(live) {
+    if (!live.track) {
+      live.track = live.file.arrayBuffer().then(function (b) { return new OfflineAudioContext(2, 1, SOUND_RATE).decodeAudioData(b); }).then(function (buf) {
+        if (buf.numberOfChannels <= 2) return buf;
+        var mix = new OfflineAudioContext(2, buf.length, SOUND_RATE), src = mix.createBufferSource(); // surround: down to stereo
+        src.buffer = buf; src.connect(mix.destination); src.start();
+        return mix.startRendering();
+      }).then(function (buf) {
+        var channels = [];
+        for (var c = 0; c < buf.numberOfChannels; c++) {
+          var f = buf.getChannelData(c), x = new Int16Array(f.length);
+          for (var i = 0; i < f.length; i++) x[i] = Math.max(-32768, Math.min(32767, Math.round(f[i] * 32768)));
+          channels.push(x);
+        }
+        return { rate: SOUND_RATE, channels: channels };
+      }).catch(function () { return null; }); // no sound, or one this browser cannot read
+    }
+    return live.track;
+  }
+  function soundEffects() {
+    var a = OD.normalizeSettings({ audio: state.settings.audio }).audio;
+    return Object.keys(a).length ? a : null;
+  }
+  /** The sound with the recipe's effects. */
+  function wetTrack(live) {
+    var fx = soundEffects(), seed = state.settings.seed;
+    return soundTrack(live).then(function (raw) {
+      if (!raw || !fx) return raw;
+      try { soundPool = soundPool || makePool(1); } catch (e) { return { rate: raw.rate, channels: OD.applyAudio(raw.channels, raw.rate, fx, seed) }; }
+      return soundPool.run({ type: 'audio', channels: raw.channels, rate: raw.rate, effects: fx, seed: seed })
+        .then(function (r) { return { rate: raw.rate, channels: r.channels }; });
+    });
+  }
+  function refreshSound() {
+    var live = state.live;
+    if (!live || live.stream) return;
+    var fx = soundEffects(), key = fx ? JSON.stringify([fx, state.settings.seed]) : '';
+    if (key === (live.soundKey || '')) return;
+    live.soundKey = key;
+    clearTimeout(soundTimer);
+    if (!key) return useSound(live, null);
+    soundTimer = setTimeout(function () {
+      wetTrack(live).then(function (s) {
+        if (state.live !== live || live.soundKey !== key) return;
+        if (!s) return toast('This video has no sound to change');
+        var a = new Audio(URL.createObjectURL(window.OpenDitherVideo.wav(s)));
+        a.loop = true;
+        useSound(live, a);
+      }).catch(function (e) { toast('Sound effects failed: ' + e.message); });
+    }, 250);
+  }
+  function useSound(live, a) {
+    detachMediaAudio();
+    if (live.audio) { live.audio.pause(); URL.revokeObjectURL(live.audio.src); }
+    live.audio = a;
+    live.video.muted = !!a || !!live.muted;
+    syncSound();
+    attachMediaAudio(a || live.video);
+  }
+  function syncSound() {
+    var live = state.live, a = live && live.audio;
+    if (!a) return;
+    var v = live.video;
+    if (v.paused !== a.paused) { if (v.paused) a.pause(); else a.play().catch(function () {}); }
+    if (Math.abs(a.currentTime - v.currentTime) > 0.2 && v.currentTime < a.duration) a.currentTime = v.currentTime;
   }
 
   function updateLevel(now) {
@@ -611,12 +837,164 @@
     boil.addEventListener('change', function () { setAnim('boil', boil.checked); });
     s.appendChild(h('div', { class: 'field', title: 'A new seed every frame: noise, glitch and low-poly styles shimmer' },
       [h('label'), h('label', { class: 'check' }, [boil, h('span', { class: 'box' }), 'Boil (new seed each frame)'])]));
+    slider(s, { store: state.anim, onSet: setAnim, key: 'steady', label: 'Steady', min: 0, max: 16, step: 0.5, def: 0 })
+      .title = 'Keep the dots still where the picture does not change (0 = off). Less flicker in videos.';
+    buildKeyframes(s);
     onSync(function () {
       var a = state.anim, on = a.source !== 'off';
       src.value = a.source; tgt.value = a.target; boil.checked = a.boil;
       meterRow.hidden = tgtRow.hidden = amt.hidden = !on;
       bpm.hidden = a.source !== 'pulse';
     });
+  }
+
+  // ------------------------------------------------------------------ keyframes (spec §14.1): one row per value
+  var KEYS = [['scale', 'Pixel size'], ['strength', 'Strength'], ['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation'],
+    ['gamma', 'Gamma'], ['sharpen', 'Sharpen'], ['lowpoly', 'Low-poly'], ['seed', 'Seed'], ['algorithm', 'Algorithm'], ['palette', 'Palette'],
+    ['colorMode', 'Color mode'], ['invert', 'Invert'], ['ascii', 'ASCII'], ['serpentine', 'Serpentine'], ['chars', 'Characters']];
+  var KEY_RANGES = { scale: [1, 64, 1], strength: [0, 2, 0.05], brightness: [-100, 100, 1], contrast: [-100, 100, 1], saturation: [-100, 100, 1],
+    gamma: [0.1, 5, 0.05], sharpen: [0, 100, 1], lowpoly: [0, 64, 1], seed: [-2e9, 2e9, 1] };
+  var EASES = [['linear', 'Linear'], ['ease-in', 'Ease in'], ['ease-out', 'Ease out'], ['ease-in-out', 'Ease in-out'], ['step', 'Step (jump)']];
+
+  function keyRows() {
+    var rows = [];
+    OD.normalizeSettings({ keyframes: state.settings.keyframes }).keyframes.forEach(function (k) {
+      Object.keys(k.set).forEach(function (key) { rows.push({ time: k.time, ease: k.ease, key: key, value: k.set[key] }); });
+    });
+    return rows;
+  }
+  function setKeyRows(rows) {
+    if (rows.length > 64) return toast('64 keyframes at most');
+    var had = keyed();
+    set('keyframes', rows.map(function (r) { var o = {}; o[r.key] = r.value; return { time: r.time, ease: r.ease, set: o }; })
+      .sort(function (a, b) { return a.time - b.time; }));
+    if (!had) t0 = performance.now();
+    ensureLoop();
+  }
+
+  function buildKeyframes(s) {
+    var add = h('button', { class: 'btn small', text: '+ Add Keyframe', title: 'Set a value at a time; values glide or switch between keyframes' });
+    var loop = h('input', { type: 'checkbox' });
+    state.keyTime = h('span', { class: 'hint', style: 'margin:0 0 0 auto' });
+    s.appendChild(h('div', { class: 'row', style: 'justify-content:flex-start' }, [add,
+      h('label', { class: 'check', title: 'After the last keyframe, start again from the first' }, [loop, h('span', { class: 'box' }), 'Loop']), state.keyTime]));
+    var box = h('div', { class: 'layers' }), shown = null;
+    s.appendChild(box);
+    add.addEventListener('click', function () {
+      var rows = keyRows(), last = rows[rows.length - 1];
+      setKeyRows(rows.concat([{ time: last ? Math.min(3600, last.time + 1) : 1, ease: 'linear', key: 'scale', value: state.settings.scale }]));
+    });
+    loop.addEventListener('change', function () { set('loop', loop.checked); });
+    onSync(function () {
+      loop.checked = !!state.settings.loop;
+      state.keyTime.hidden = !keyed();
+      var rows = keyRows(), key = JSON.stringify(rows);
+      if (key === shown) return;
+      shown = key;
+      box.innerHTML = '';
+      if (!rows.length) box.appendChild(h('p', { class: 'hint', text: 'Keyframes move a setting over time. A still image then plays as an animation, and Export saves it as a video.' }));
+      rows.forEach(function (_, i) { box.appendChild(keyCard(rows, i)); });
+      ensureLoop();
+    });
+  }
+
+  function keyCard(rows, i) {
+    var r = rows[i];
+    var edit = function (patch) { var next = rows.slice(); next[i] = Object.assign({}, r, patch); setKeyRows(next); };
+    var value;
+    if (/^(invert|ascii|serpentine)$/.test(r.key)) value = picker([['1', 'On'], ['', 'Off']], r.value ? '1' : '', function (v) { edit({ value: !!v }); });
+    else if (r.key === 'palette') value = palettePicker(r.value, function (v) { edit({ value: v }); });
+    else if (r.key === 'colorMode') value = picker([['luminance', 'Luminance'], ['rgb', 'RGB'], ['original', 'Original']], r.value, function (v) { edit({ value: v }); });
+    else if (r.key === 'algorithm') { value = algoSelect(); value.value = r.value; value.addEventListener('change', function () { edit({ value: value.value }); }); }
+    else if (r.key === 'chars') { value = h('input', { type: 'text', maxlength: 64, value: r.value }); value.addEventListener('change', function () { edit({ value: value.value }); }); }
+    else { var g = KEY_RANGES[r.key]; value = numberField(+Number(r.value).toFixed(3), g[0], g[1], g[2], 'Value', function (v) { edit({ value: v }); }); }
+    var del = h('button', { class: 'icon-btn', text: '×', title: 'Remove keyframe' });
+    del.addEventListener('click', function () { setKeyRows(rows.filter(function (_, k) { return k !== i; })); });
+    return h('div', { class: 'layer' }, [
+      h('div', { class: 'layer-head' }, [numberField(r.time, 0, 3600, 0.25, 'Time of this keyframe, in seconds', function (v) { edit({ time: v }); }), 's',
+        picker(KEYS, r.key, function (v) { edit({ key: v, value: v === 'palette' ? basePalette() : state.settings[v] }); }), del]),
+      h('div', { class: 'pair' }, [picker(EASES, r.ease, function (v) { edit({ ease: v }); }, 'How the value moves towards this keyframe'), value])
+    ]);
+  }
+
+  // ------------------------------------------------------------------ undo, surprise, galleries
+  var past = [], pastAt = -1, rememberTimer = 0;
+  function remember() {
+    clearTimeout(rememberTimer);
+    var now = JSON.stringify(recipe());
+    if (now === past[pastAt]) return;
+    past = past.slice(Math.max(0, pastAt - 98), pastAt + 1); // the last 100 states
+    past.push(now);
+    pastAt = past.length - 1;
+  }
+  /** One undo step per gesture: a dragged slider counts once. */
+  function rememberSoon() { clearTimeout(rememberTimer); rememberTimer = setTimeout(remember, 350); }
+  function undo(d) {
+    remember();
+    if (!past[pastAt + d]) return toast(d < 0 ? 'Nothing to undo' : 'Nothing to redo');
+    pastAt += d;
+    applyRecipe(JSON.parse(past[pastAt]));
+    past[pastAt] = JSON.stringify(recipe()); // the same state, as this app writes it: not a new step
+  }
+
+  function anyOf(list) { return list[Math.floor(Math.random() * list.length)]; }
+  function surpriseMe() {
+    var r = { algorithm: anyOf(OD.algorithms).id, scale: anyOf([1, 1, 2, 2, 3, 4, 6]), seed: Math.floor(Math.random() * 1e6),
+      palette: anyOf(OD.palettes).id, colorMode: anyOf(['luminance', 'luminance', 'rgb']), contrast: anyOf([0, 0, 10, 25]) };
+    if (Math.random() < 0.25) r.then = [Object.assign({}, r, { algorithm: anyOf(OD.algorithms).id, scale: r.scale * 2, contrast: 0 })];
+    // the sound and the animation stay as they are
+    ['audio', 'keyframes', 'loop'].forEach(function (k) { r[k] = state.settings[k]; });
+    applyRecipe(r);
+    toast(algoName(r.algorithm) + (r.then ? ' + ' + algoName(r.then[0].algorithm) : ''));
+  }
+
+  /** A dialog of small previews made from the open image. `items`: [{name, group, recipe, pick}]. */
+  function gallery(title, items, current) {
+    var W = 112, H = 84, thumb = document.createElement('canvas'), g = thumb.getContext('2d', { willReadFrequently: true });
+    thumb.width = W; thumb.height = H;
+    if (state.image) {
+      var k = Math.max(W / state.image.width, H / state.image.height), w = state.image.width * k, ht = state.image.height * k;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(el.orig, (W - w) / 2, (H - ht) / 2, w, ht);
+    } else {
+      var grad = g.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, '#000'); grad.addColorStop(1, '#fff');
+      g.fillStyle = grad; g.fillRect(0, 0, W, H);
+    }
+    var src = g.getImageData(0, 0, W, H), search = h('input', { type: 'text', placeholder: 'Search…', 'aria-label': 'Search' }), grid = h('div', { class: 'gallery' });
+    var cards = items.map(function (it) {
+      var c = h('canvas', { width: W, height: H });
+      var b = h('button', { class: 'card' + (it.name === current ? ' on' : ''), title: it.group ? it.name + ' · ' + it.group : it.name }, [c, h('span', { text: it.name })]);
+      b.addEventListener('click', function () { $('#modal').hidden = true; it.pick(); });
+      grid.appendChild(b);
+      return { it: it, node: b, canvas: c };
+    });
+    search.addEventListener('input', function () {
+      var q = search.value.toLowerCase();
+      cards.forEach(function (c) { c.node.hidden = (c.it.name + ' ' + (c.it.group || '')).toLowerCase().indexOf(q) < 0; });
+    });
+    modal(title, [search, grid], [], true);
+    search.focus();
+    var i = 0;
+    (function draw() { // a few at a time, so the dialog opens at once
+      var until = performance.now() + 12;
+      while (i < cards.length && performance.now() < until) {
+        var c = cards[i++], r = OD.dither(src, c.it.recipe);
+        c.canvas.getContext('2d').putImageData(new ImageData(r.data, W, H), 0, 0);
+      }
+      if (i < cards.length && grid.isConnected && !$('#modal').hidden) setTimeout(draw, 0);
+    })();
+  }
+  function browseAlgorithms() {
+    var pal = basePalette(), mode = state.settings.colorMode;
+    gallery('Algorithms', OD.algorithms.map(function (a) {
+      return { name: a.name, group: a.group, recipe: { algorithm: a.id, palette: pal, colorMode: mode }, pick: function () { set('algorithm', a.id); } };
+    }), algoName(state.settings.algorithm));
+  }
+  function browseLooks() {
+    gallery('Looks', OD.looks.map(function (l) {
+      return { name: l.name, recipe: l.recipe, pick: function () { applyRecipe(l.recipe); toast(l.name); } };
+    }));
   }
 
   function renderSwatches() {
@@ -678,7 +1056,7 @@
   function updateEmbed() {
     var s = state.settings, attrs = [];
     attrs.push('src="' + (state.image ? state.name.replace(/"/g, '') : 'your-image.jpg') + '"');
-    if ((s.then || []).length || (s.layers || []).length) { // layered recipes don't fit in attributes: embed the whole recipe
+    if ((s.then || []).length || (s.layers || []).length || keyed()) { // layered recipes don't fit in attributes: embed the whole recipe
       attrs.push("settings='" + JSON.stringify(recipe()).replace(/'/g, '&#39;') + "'");
       $('#embedCode').value = '<script src="opendither.js"></script>\n<script src="opendither-element.js"></script>\n\n' +
         '<open-dither\n  ' + attrs.join('\n  ') + '\n  alt="">\n</open-dither>';
@@ -728,6 +1106,7 @@
     el.out.getContext('2d').clearRect(0, 0, w, hgt);
     state.name = name || 'Untitled';
     state.result = null;
+    t0 = performance.now();
     state.imageId++;
     groupCache = {};
     el.stage.style.width = w + 'px'; el.stage.style.height = hgt + 'px';
@@ -740,7 +1119,8 @@
 
   function loadFile(file) {
     stopLive();
-    if (file && /^video\//.test(file.type)) return loadVideo(file);
+    // some systems give no useful type for .mov and .mkv files
+    if (file && (/^video\//.test(file.type) || (/\.(mp4|m4v|mov|mkv|webm|avi|ogv)$/i.test(file.name)))) return loadVideo(file);
     if (!file || !/^image\//.test(file.type)) { if (file) toast('Not an image or video: ' + file.name); return; }
     var url = URL.createObjectURL(file), img = new Image();
     img.onload = function () { loadFromSource(img, file.name || 'Pasted image.png'); URL.revokeObjectURL(url); };
@@ -795,7 +1175,9 @@
     loopRaf = 0;
     var live = state.live, anim = animating();
     if (!live && !anim) return;
+    if (state.exporting) { loopRaf = requestAnimationFrame(tick); return; }
     updateLevel(now);
+    syncSound();
     if (!busy && state.image) {
       var moving = live && !live.video.paused && live.video.readyState >= 2;
       if (moving) grabFrame(live.video);
@@ -811,11 +1193,12 @@
     if (worker) worker.postMessage({ type: 'load', image: { data: state.image.data, width: w, height: hgt } });
   }
 
-  function startLive(video, stream, name, url) {
+  function startLive(video, stream, name, url, file) {
     loadFromSource(video, name, LIVE_MAX);
-    state.live = { video: video, stream: stream, url: url };
+    state.live = { video: video, stream: stream, url: url, file: file };
     if (!stream) attachMediaAudio(video);
-    video.onplay = video.onpause = updateLiveButtons;
+    video.onplay = video.onpause = function () { syncSound(); drawNavigator(); updateStatus(); updateLiveButtons(); };
+    syncAll();
     updateLiveButtons();
     ensureLoop();
   }
@@ -825,8 +1208,8 @@
     video.loop = true; video.playsInline = true; video.preload = 'auto';
     video.onloadedmetadata = function () {
       if (!video.videoWidth) { toast('No picture in ' + file.name); URL.revokeObjectURL(url); return; }
-      startLive(video, null, file.name, url);
-      video.play().catch(function () { video.muted = true; video.play().catch(function () {}); });
+      startLive(video, null, file.name, url, file);
+      video.play().catch(function () { if (state.live) state.live.muted = true; video.muted = true; video.play().catch(function () {}); });
     };
     video.onerror = function () { toast('This browser cannot play ' + file.name); URL.revokeObjectURL(url); };
     video.src = url;
@@ -852,10 +1235,11 @@
     live.video.pause();
     if (live.stream) live.stream.getTracks().forEach(function (t) { t.stop(); });
     detachMediaAudio();
+    if (live.audio) { live.audio.pause(); URL.revokeObjectURL(live.audio.src); }
     if (live.url) URL.revokeObjectURL(live.url);
     if (state.image) state.name = baseName() + ' frame.png';
     updateLiveButtons();
-    updateStatus();
+    syncAll();
   }
 
   function togglePlay() {
@@ -872,6 +1256,124 @@
     $('#playBtn').textContent = vid && state.live.video.paused ? 'Play' : 'Pause';
     $('#recBtn').textContent = state.rec ? 'Stop Recording' : 'Record';
     $('#recBtn').classList.toggle('live', !!state.rec);
+  }
+
+  // ------------------------------------------------------------------ video export (MP4)
+  /** Every frame of the open video, or of the animated still image, rendered in order into an MP4 Blob. */
+  async function renderVideo(o) {
+    var live = state.live, base = recipe(), a = state.anim, w = o.width, hgt = o.height, fps = 30, count, reader = null, writer = null, pool = null;
+    var still = live ? null : state.image, sound = null, levels = null, hold = null, level = 0, queue = [], done = 0;
+    var out = document.createElement('canvas'), og = out.getContext('2d');
+    out.width = w; out.height = hgt;
+    try {
+      if (live) {
+        reader = await window.OpenDitherVideo.openFrames(live.file, live.video, w, hgt);
+        fps = reader.fps; count = reader.count;
+        if (o.sound || a.source === 'media') sound = await wetTrack(live);
+        if (sound && a.source === 'media') levels = sound.channels[0];
+      } else count = Math.max(1, Math.round(o.seconds * fps) + (state.settings.loop || !keyed() ? 0 : 1));
+      writer = await window.OpenDitherVideo.openWriter({ width: w * o.scale, height: hgt * o.scale, fps: fps });
+      if (!writer) return null;
+      var n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+      pool = makePool(n);
+      var emit = async function () {
+        var job = queue.shift(), r = await job.done;
+        if (a.steady > 0) hold = OD.steady(hold, { data: r.source, width: w, height: hgt }, r, job.recipe, a.steady);
+        og.putImageData(new ImageData(r.data, w, hgt), 0, 0);
+        await writer.add(out);
+        o.progress(++done, count);
+      };
+      for (var i = 0; i < count; i++) {
+        if (o.stopped()) return false;
+        var image = still ? { data: new Uint8ClampedArray(still.data), width: w, height: hgt } : await reader.frame(i), raw = 0, t = i / fps;
+        if (a.source === 'pulse') raw = Math.exp(-((t * a.bpm / 60) % 1) * 5);
+        else if (levels) {
+          var at = Math.round(t * sound.rate), sum = 0;
+          for (var k = at; k < at + 1024 && k < levels.length; k++) sum += levels[k] * levels[k];
+          raw = Math.min(1, Math.sqrt(sum / 1024) / 32768 * 4);
+        }
+        var fall = Math.pow(0.88, 60 / fps); // like the live meter, which runs 60 times a second
+        level = raw > level ? raw : level * fall + raw * (1 - fall);
+        var rec = animate(Object.assign({}, base), t, level, i);
+        queue.push({ recipe: rec, done: pool.run({ id: i, image: { data: image.data, width: w, height: hgt }, settings: rec }, [image.data.buffer]) });
+        queue[queue.length - 1].done.catch(function () {}); // reported when its turn comes
+        if (queue.length >= n * 2) await emit();
+      }
+      while (queue.length) { if (o.stopped()) return false; await emit(); }
+      return await writer.finish(o.sound ? sound : null);
+    } finally {
+      if (reader) reader.close();
+      if (writer) writer.close();
+      if (pool) pool.close();
+    }
+  }
+
+  function exportVideo() {
+    if (!state.image) return toast('Open a video first');
+    var live = state.live, w = state.image.width, hgt = state.image.height, m = $('#modal');
+    if (live && live.stream) return toast('Use Record to save the camera');
+    if (!live && !animating()) return toast('Open a video, or add keyframes to this image');
+    var sizes = [1, 2, 3, 4].map(function (k) { return [String(k), w * k + ' × ' + hgt * k + (k === 1 ? '  (as shown)' : '  (dots × ' + k + ')')]; });
+    var vw = live && live.video.videoWidth, vh = live && live.video.videoHeight;
+    if (vw > w) sizes.push(['full', vw + ' × ' + vh + '  (full resolution, finer dots)']);
+    var size = picker(sizes, String(Math.min(4, state.exportScale)), function () {});
+    var sound = h('input', { type: 'checkbox' }), secs = numberField(+(OD.duration(state.settings) || 5).toFixed(2), 0.1, 600, 0.5, 'Length in seconds', function (v) { secs.value = v; });
+    sound.checked = true;
+    var bar = h('progress', { max: 1, value: 0 }), note = h('p', { text: 'Runs on this computer. Nothing is uploaded.' });
+    var form = [h('div', { class: 'field' }, [h('label', { text: 'Size' }), size]),
+      live ? h('div', { class: 'field' }, [h('label', { text: 'Sound' }), h('label', { class: 'check' }, [sound, h('span', { class: 'box' }), soundEffects() ? 'Keep it, with its effects' : 'Keep it'])])
+        : h('div', { class: 'field' }, [h('label', { text: 'Seconds' }), secs]), bar, note];
+    bar.hidden = true;
+    modal(live ? 'Export Video' : 'Export Animation', form, [
+      ['Save This Frame', function () { exportImage(); }],
+      ['Export MP4', function () {
+        var full = size.value === 'full', playing = live && !live.video.paused, start = performance.now(), run = {};
+        size.disabled = sound.disabled = secs.disabled = true;
+        bar.hidden = false; note.textContent = 'Reading the video…';
+        $('#modalFoot').innerHTML = '';
+        var cancel = h('button', { class: 'btn', text: 'Cancel' });
+        cancel.addEventListener('click', function () { m.hidden = true; });
+        $('#modalFoot').appendChild(cancel);
+        state.exporting = run;
+        if (playing) live.video.pause();
+        renderVideo({
+          width: full ? vw : w, height: full ? vh : hgt, scale: full ? 1 : Number(size.value), sound: live && sound.checked, seconds: Number(secs.value),
+          stopped: function () { return m.hidden || state.live !== live; }, // closing the dialog cancels
+          progress: function (i, n) {
+            bar.value = i / n;
+            var left = Math.ceil((performance.now() - start) / i * (n - i) / 1000);
+            note.textContent = 'Frame ' + i + ' of ' + n + (i > 10 ? ' · about ' + (left > 90 ? Math.round(left / 60) + ' min' : left + ' s') + ' left' : '');
+          }
+        }).then(function (blob) {
+          if (blob) {
+            m.hidden = true;
+            download(blob, baseName() + '-dithered.mp4');
+            toast(blob.silent ? 'Saved without sound: this browser cannot encode it' : 'Video saved');
+          } else if (blob === null) { m.hidden = true; recordWhole(); }
+          else toast('Export cancelled');
+        }, function (e) { m.hidden = true; toast('Export failed: ' + e.message); }).then(function () {
+          state.exporting = null;
+          if (playing && state.live === live && live.video.paused) live.video.play().catch(function () {});
+          ensureLoop();
+        });
+        return false;
+      }, true]
+    ]);
+  }
+
+  /** Without a video encoder in the browser: play the video once from the start and record it. */
+  function recordWhole() {
+    var live = state.live;
+    if (!live || state.rec) return toast('This browser cannot save videos');
+    var v = live.video;
+    v.loop = false; v.pause(); v.currentTime = 0;
+    v.addEventListener('seeked', function () {
+      toggleRecord();
+      if (!state.rec) { v.loop = true; return; }
+      toast('Recording the whole video in real time. Keep this tab visible.');
+      v.addEventListener('ended', function () { if (state.rec) state.rec.stop(); v.loop = true; v.play().catch(function () {}); }, { once: true });
+      v.play();
+    }, { once: true });
   }
 
   // ------------------------------------------------------------------ recording (WebM)
@@ -913,6 +1415,7 @@
       el.split.style.left = (v.x + state.split * w) + 'px';
       el.split.style.top = Math.max(0, v.y) + 'px';
       el.split.style.height = Math.max(0, Math.min(el.viewport.clientHeight, v.y + ht) - Math.max(0, v.y)) + 'px';
+      el.split.setAttribute('aria-valuenow', Math.round(state.split * 100));
       el.out.style.clipPath = state.compare ? 'inset(0 0 0 ' + (state.split * 100) + '%)' : '';
     }
     el.out.style.visibility = state.showOriginal ? 'hidden' : '';
@@ -969,6 +1472,8 @@
     if (!state.image) return;
     var r = el.viewport.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
     var pan = e.button === 1 || spaceDown || state.tool === 'hand';
+    // the divider can be dragged with any tool
+    if (el.split.contains(e.target) && e.button === 0) { el.viewport.setPointerCapture(e.pointerId); drag = { mode: 'split' }; return; }
     if (state.tool === 'zoom' && !spaceDown && e.button === 0) { stepZoom(e.altKey ? -1 : 1, cx, cy); return; }
     el.viewport.setPointerCapture(e.pointerId);
     if (pan) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: state.view.x, vy: state.view.y }; el.viewport.classList.add('panning'); }
@@ -987,10 +1492,22 @@
     state.split = Math.min(1, Math.max(0, (cx - state.view.x) / w));
     applyView();
   }
+  var splitWheel = -1e9;
+  function nudgeSplit(d) { state.split = Math.min(1, Math.max(0, state.split + d)); applyView(); }
+  el.split.addEventListener('keydown', function (e) {
+    var d = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02, PageDown: -0.2, PageUp: 0.2, Home: -1, End: 1 }[e.key];
+    if (d) { e.preventDefault(); nudgeSplit(d); }
+  });
   el.viewport.addEventListener('wheel', function (e) {
     if (!state.image) return;
     e.preventDefault();
     var r = el.viewport.getBoundingClientRect();
+    // scrolling over the divider moves it, and keeps moving it when it has left the pointer behind
+    if (el.split.contains(e.target) || (state.compare && e.timeStamp - splitWheel < 700)) {
+      splitWheel = e.timeStamp;
+      nudgeSplit(Math.max(-0.1, Math.min(0.1, (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 0.01 : 0.0003))));
+      return;
+    }
     if (e.shiftKey && !e.ctrlKey) { state.view.x -= e.deltaY; applyView(); return; }
     var factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
     zoomAt(state.view.zoom * factor, e.clientX - r.left, e.clientY - r.top);
@@ -1075,8 +1592,14 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  /** The Export button: a video or an animation is saved as a video, anything else as an image. */
   function doExport() {
-    if (!state.result) return toast('Open an image first');
+    if (!state.result) return toast('Open an image or video first');
+    if (state.live ? !state.live.stream : animating()) exportVideo(); else exportImage();
+  }
+  function exportImage() {
+    if (!state.result) return toast('Open an image or video first');
+    if (state.exportFormat === 'image/svg+xml') return download(new Blob([OD.toSVG(state.result)], { type: 'image/svg+xml' }), baseName() + '-dithered.svg');
     if (state.exportFormat === 'text/plain') {
       if (!state.lastText) return toast('Turn on ASCII art to export text');
       return download(new Blob([state.lastText + '\n'], { type: 'text/plain' }), baseName() + '-ascii.txt');
@@ -1104,12 +1627,42 @@
       toast('No image on the clipboard');
     }, function () { toast('Use Ctrl+V to paste'); });
   }
+  function savePalette() {
+    var colors = state.settings.adaptive ? state.extracted || [] : state.colors;
+    if (!colors.length) return toast('No colors yet');
+    download(new Blob([OD.paletteFile(colors)], { type: 'text/plain' }), (state.presetId || 'palette') + '.gpl');
+  }
+  function loadPalette(f) {
+    f.text().then(function (t) {
+      state.colors = OD.readPaletteFile(t); state.presetId = null; state.settings.adaptive = 0;
+      renderSwatches(); syncAll(); requestRender(); toast(state.colors.length + ' colors loaded');
+    }).catch(function (e) { toast(e.message.replace('OpenDither: ', '')); });
+  }
+
+  /** The recipe in the address (after the #, which is never sent to a server). */
+  function shareLink() {
+    var bytes = new TextEncoder().encode(JSON.stringify(recipe())), s = '';
+    bytes.forEach(function (b) { s += String.fromCharCode(b); });
+    var url = location.href.split('#')[0] + '#recipe=' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    if (!navigator.clipboard) return modal('Share Link', [h('textarea', { readonly: '', text: url })]);
+    navigator.clipboard.writeText(url).then(function () { toast('Link copied: it opens OpenDither with this style'); }, function () { modal('Share Link', [h('textarea', { readonly: '', text: url })]); });
+  }
+  function readLink() {
+    var m = /^#recipe=([\w-]{1,100000})$/.exec(location.hash);
+    if (!m) return;
+    try {
+      var bytes = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+      applyRecipe(JSON.parse(new TextDecoder().decode(bytes))); // unknown or out of range values are dropped there
+      toast('Style loaded from the link');
+    } catch (e) { toast('This link holds no valid recipe'); }
+  }
   function saveRecipe() {
     download(new Blob([JSON.stringify(recipe(), null, 2)], { type: 'application/json' }), baseName() + '.recipe.json');
   }
 
   // ------------------------------------------------------------------ dialogs
-  function modal(title, bodyNodes, buttons) {
+  function modal(title, bodyNodes, buttons, wide) {
+    $('#modal .dialog').classList.toggle('wide', !!wide);
     var m = $('#modal'), body = $('#modalBody'), foot = $('#modalFoot');
     $('#modalTitle').textContent = title;
     body.innerHTML = ''; foot.innerHTML = '';
@@ -1130,7 +1683,8 @@
   }
 
   function shortcuts() {
-    var rows = [['Open image', 'Ctrl+O'], ['Export', 'Ctrl+S'], ['Copy result', 'Ctrl+C'], ['Paste image', 'Ctrl+V'],
+    var rows = [['Open image or video', 'Ctrl+O'], ['Export', 'Ctrl+S'], ['Copy result', 'Ctrl+C'], ['Paste image', 'Ctrl+V'],
+      ['Undo / Redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Surprise me', 'R'], ['Move the compare divider', 'drag it, or scroll over it'],
       ['Hand tool', 'H  (or hold Space)'], ['Zoom tool', 'Z  (Alt-click zooms out)'], ['Compare tool', 'C'],
       ['Show original', 'hold \\'], ['Zoom in / out', 'Ctrl + / Ctrl −  or mouse wheel'], ['Fit / 100%', 'Ctrl+0 / Ctrl+1'],
       ['Fine-tune a slider', 'drag its label, Shift for precision'], ['Reset a slider', 'double-click its label']];
@@ -1154,6 +1708,16 @@
     play: togglePlay,
     record: toggleRecord,
     export: doExport,
+    'export-frame': exportImage,
+    'export-video': exportVideo,
+    'share-link': shareLink,
+    'import-palette': function () { $('#paletteInput').click(); },
+    'export-palette': savePalette,
+    undo: function () { undo(-1); },
+    redo: function () { undo(1); },
+    surprise: surpriseMe,
+    'browse-algorithms': browseAlgorithms,
+    'browse-looks': browseLooks,
     copy: doCopy,
     paste: doPaste,
     close: closeDoc,
@@ -1212,6 +1776,7 @@
   }
 
   $('#fileInput').addEventListener('change', function (e) { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('#paletteInput').addEventListener('change', function (e) { var f = e.target.files[0]; e.target.value = ''; if (f) loadPalette(f); });
   $('#recipeInput').addEventListener('change', function (e) {
     var f = e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -1227,6 +1792,7 @@
   el.viewport.addEventListener('drop', function (e) {
     var f = e.dataTransfer.files[0];
     if (f && /json$/.test(f.name)) f.text().then(function (t) { try { applyRecipe(JSON.parse(t)); toast('Recipe loaded'); } catch (err) { toast('Invalid recipe'); } });
+    else if (f && /\.(gpl|hex)$/i.test(f.name)) loadPalette(f);
     else loadFile(f);
   });
   window.addEventListener('dragover', function (e) { e.preventDefault(); });
@@ -1243,7 +1809,7 @@
     var mod = e.ctrlKey || e.metaKey;
     if (mod && !typing) {
       var k = e.key.toLowerCase();
-      var map = { o: 'open', s: 'export', c: 'copy', '0': 'fit', '1': 'actual', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out' };
+      var map = { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', o: 'open', s: 'export', c: 'copy', '0': 'fit', '1': 'actual', '=': 'zoom-in', '+': 'zoom-in', '-': 'zoom-out' };
       if (k === 'v') return; // handled by paste event
       if (map[k]) { e.preventDefault(); run(map[k]); }
       return;
@@ -1252,6 +1818,7 @@
     if (typing) return;
     if (e.key === 'Escape') { $('#modal').hidden = true; $$('.menu').forEach(function (m) { m.classList.remove('open'); }); }
     if (e.code === 'Space' && !spaceDown) { spaceDown = true; el.viewport.classList.add('tool-hand'); e.preventDefault(); }
+    if (e.key === 'r' || e.key === 'R') run('surprise');
     if (e.key === 'h' || e.key === 'H') setTool('hand');
     if (e.key === 'z' || e.key === 'Z') setTool('zoom');
     if (e.key === 'c' || e.key === 'C') { if (state.tool === 'compare') setCompare(!state.compare); else setTool('compare'); }
@@ -1274,6 +1841,9 @@
   updateLiveButtons();
   syncAll();
   applyView();
+  remember();
+  readLink();
+  window.addEventListener('hashchange', readLink);
 
   // Expose for debugging / automation
   window.OpenDitherApp = { state: state, loadFromSource: loadFromSource, applyRecipe: applyRecipe, makeSample: makeSample, loadFile: loadFile, setAnim: setAnim };

@@ -177,7 +177,7 @@ ALGORITHMS = [
 
 AUDIO_EFFECTS = [
   {'id': 'corrupt', 'name': 'Corruption', 'hint': 'Blocks of sound go missing, loop, play backwards or come from elsewhere, like a damaged file.'},
-  {'id': 'loss', 'name': 'Lossy Compression', 'hint': 'Underwater, metallic sound of a very low bitrate file.'},
+  {'id': 'loss', 'name': 'Low Bitrate', 'hint': 'Underwater, metallic sound of a very low bitrate file.'},
   {'id': 'downsample', 'name': 'Downsample', 'hint': 'Lower sample rate, like an old sampler.'},
   {'id': 'bitcrush', 'name': 'Bitcrush', 'hint': 'Fewer bits per sample, like an 8-bit console.'},
   {'id': 'drive', 'name': 'Distortion', 'hint': 'Pushes the sound until it saturates.'},
