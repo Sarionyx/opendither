@@ -33,7 +33,15 @@
     {"id": "vapor", "name": "Vapor", "colors": ["#1a1033", "#ff71ce", "#01cdfe", "#05ffa1", "#fffb96"]},
     {"id": "cga", "name": "CGA Mode 1", "colors": ["#000000", "#55ffff", "#ff55ff", "#ffffff"]},
     {"id": "rgb-8", "name": "RGB 8", "colors": ["#000000", "#ff0000", "#00ff00", "#0000ff", "#00ffff", "#ff00ff", "#ffff00", "#ffffff"]},
-    {"id": "ega-16", "name": "EGA 16", "colors": ["#000000", "#0000aa", "#00aa00", "#00aaaa", "#aa0000", "#aa00aa", "#aa5500", "#aaaaaa", "#555555", "#5555ff", "#55ff55", "#55ffff", "#ff5555", "#ff55ff", "#ffff55", "#ffffff"]}
+    {"id": "ega-16", "name": "EGA 16", "colors": ["#000000", "#0000aa", "#00aa00", "#00aaaa", "#aa0000", "#aa00aa", "#aa5500", "#aaaaaa", "#555555", "#5555ff", "#55ff55", "#55ffff", "#ff5555", "#ff55ff", "#ffff55", "#ffffff"]},
+    {"id": "forest", "name": "Forest", "colors": ["#0b1d13", "#1f4d2c", "#5c8a3a", "#c9d68a"]},
+    {"id": "ocean", "name": "Ocean", "colors": ["#04142b", "#0a3f66", "#1f8a9e", "#a8e6dc"]},
+    {"id": "ember", "name": "Ember", "colors": ["#120300", "#6b1100", "#e2500a", "#ffd23f"]},
+    {"id": "frost", "name": "Frost", "colors": ["#0e1a2b", "#3f6c9b", "#a5cbe8", "#ffffff"]},
+    {"id": "candy", "name": "Candy", "colors": ["#2b1840", "#ff5d8f", "#ffc4d6", "#8be8e5", "#fffbe6"]},
+    {"id": "acid", "name": "Acid", "colors": ["#0a0a0a", "#c6ff00", "#ff00c8"]},
+    {"id": "midnight", "name": "Midnight", "colors": ["#07060f", "#2d2a55", "#6c5fb0", "#e6defa"]},
+    {"id": "autumn", "name": "Autumn", "colors": ["#2a1408", "#7d2e12", "#c96f2b", "#e9b44c", "#f5ecd7"]}
   ];
   var LOOKS = [
     {"id": "classic-1bit", "name": "Classic 1-bit", "recipe": {"algorithm": "atkinson", "palette": "1-bit", "contrast": 10, "sharpen": 40}},
@@ -71,7 +79,17 @@
     {"id": "vhs-shift", "name": "VHS Shift", "recipe": {"algorithm": "row-shift", "colorMode": "rgb", "palette": "vapor", "seed": 7, "saturation": 20}},
     {"id": "engraving", "name": "Engraving", "recipe": {"algorithm": "engrave", "palette": "newsprint", "contrast": 20, "sharpen": 30}},
     {"id": "sunburst-pop", "name": "Sunburst Pop", "recipe": {"algorithm": "sunburst", "palette": "sunset", "contrast": 10}},
-    {"id": "binary", "name": "Binary", "recipe": {"ascii": true, "chars": " 01", "algorithm": "bayer-4", "palette": "phosphor", "contrast": 20}}
+    {"id": "binary", "name": "Binary", "recipe": {"ascii": true, "chars": " 01", "algorithm": "bayer-4", "palette": "phosphor", "contrast": 20}},
+    {"id": "rainy-window", "name": "Rainy Window", "recipe": {"algorithm": "rain", "palette": "frost", "contrast": 10, "scale": 2}},
+    {"id": "topographic", "name": "Topographic", "recipe": {"algorithm": "marble", "palette": "forest", "scale": 2, "contrast": 10}},
+    {"id": "love-letter", "name": "Love Letter", "recipe": {"algorithm": "heart-16", "palette": "riso", "contrast": 15}},
+    {"id": "mermaid", "name": "Mermaid", "recipe": {"algorithm": "scales-16", "palette": "ocean", "contrast": 15}},
+    {"id": "labyrinth", "name": "Labyrinth", "recipe": {"algorithm": "truchet", "palette": "1-bit", "contrast": 20, "scale": 2}},
+    {"id": "stained-glass", "name": "Stained Glass", "recipe": {"algorithm": "cells", "palette": "candy", "colorMode": "rgb", "saturation": 30}},
+    {"id": "meltdown", "name": "Meltdown", "recipe": {"algorithm": "melt", "palette": "ember", "scale": 3, "contrast": 15}},
+    {"id": "corrupted-file", "name": "Corrupted File", "recipe": {"algorithm": "block-shift", "palette": "acid", "scale": 3, "then": [{"algorithm": "row-shift", "palette": "acid", "scale": 3}], "audio": {"corrupt": 45, "bitcrush": 35}}},
+    {"id": "worn-cassette", "name": "Worn Cassette", "recipe": {"algorithm": "wave-shift", "colorMode": "rgb", "palette": "autumn", "scale": 2, "audio": {"wobble": 50, "muffle": 30, "noise": 12}}},
+    {"id": "old-radio", "name": "Old Radio", "recipe": {"algorithm": "brushed", "palette": "sepia", "scale": 2, "audio": {"telephone": 100, "noise": 15}}}
   ];
   var ALGORITHMS = [
     {"id": "threshold", "name": "Threshold", "group": "None"},
@@ -152,7 +170,38 @@
     {"id": "r2", "name": "R2 Sequence", "group": "Noise"},
     {"id": "pixel-sort-h", "name": "Pixel Sort Rows", "group": "Glitch"},
     {"id": "pixel-sort-v", "name": "Pixel Sort Columns", "group": "Glitch"},
-    {"id": "row-shift", "name": "Row Shift", "group": "Glitch"}
+    {"id": "row-shift", "name": "Row Shift", "group": "Glitch"},
+    {"id": "rain", "name": "Rain", "group": "Error diffusion"},
+    {"id": "streaks", "name": "Streaks", "group": "Error diffusion"},
+    {"id": "crisscross", "name": "Crisscross", "group": "Error diffusion"},
+    {"id": "scales-16", "name": "Fish Scales", "group": "Ordered"},
+    {"id": "bubbles-16", "name": "Bubbles", "group": "Ordered"},
+    {"id": "stairs-8", "name": "Stairs", "group": "Ordered"},
+    {"id": "heart-16", "name": "Hearts", "group": "Ordered"},
+    {"id": "ripples", "name": "Ripples", "group": "Ordered"},
+    {"id": "truchet", "name": "Truchet Maze", "group": "Noise"},
+    {"id": "cells", "name": "Cells", "group": "Noise"},
+    {"id": "marble", "name": "Marble", "group": "Noise"},
+    {"id": "brushed", "name": "Brushed Metal", "group": "Noise"},
+    {"id": "zebra", "name": "Zebra", "group": "Noise"},
+    {"id": "column-shift", "name": "Column Shift", "group": "Glitch"},
+    {"id": "block-shift", "name": "Block Shift", "group": "Glitch"},
+    {"id": "wave-shift", "name": "Wave Shift", "group": "Glitch"},
+    {"id": "melt", "name": "Melt", "group": "Glitch"}
+  ];
+  var AUDIO_EFFECTS = [
+    {"id": "corrupt", "name": "Corruption", "hint": "Blocks of sound go missing, loop, play backwards or come from elsewhere, like a damaged file."},
+    {"id": "loss", "name": "Lossy Compression", "hint": "Underwater, metallic sound of a very low bitrate file."},
+    {"id": "downsample", "name": "Downsample", "hint": "Lower sample rate, like an old sampler."},
+    {"id": "bitcrush", "name": "Bitcrush", "hint": "Fewer bits per sample, like an 8-bit console."},
+    {"id": "drive", "name": "Distortion", "hint": "Pushes the sound until it saturates."},
+    {"id": "robot", "name": "Robot", "hint": "Ring modulation for metallic voices."},
+    {"id": "wobble", "name": "Tape Wobble", "hint": "The unsteady pitch of a worn cassette."},
+    {"id": "noise", "name": "Hiss & Crackle", "hint": "Background noise and pops of an old record."},
+    {"id": "telephone", "name": "Telephone", "hint": "Only the middle frequencies, like a phone or a small radio."},
+    {"id": "muffle", "name": "Muffle", "hint": "Cuts the highs, as if heard through a wall."},
+    {"id": "echo", "name": "Echo", "hint": "Repeats that fade away."},
+    {"id": "reverb", "name": "Reverb", "hint": "The sound of a large room."}
   ];
   // 64x64 void-and-cluster blue-noise ranks, uint16 LE, base64
   var BLUE_NOISE_64 = 'nAU4DL4OCwqoAAYNLwStDioHRAl4DigNSwprBnwAcgnKAqYHvgqVDEMBEg99AowKfQWqBukBYw1mBwUAXwWbB0QNIQtGCNYJ1QIVDjcEMwmBCxcGewybD6oAjAhcAnELpg0RBR0A3wOdCyUJigxUBEUAewugD/wIbwc9C1EC5A29Ad4I7QLkBEMIPAavCeYCcwxjASAGWgIxBPsLZwMtDgoNyAUPAKwDAwpsBLIIlw0xA2MPKwn7A/sJpg8oDG4JJwO5ACAErg0LBgQLqgfnAFIOxAHiCBYExgvJBksOhQNZAcwIowqCD34FCgGZBvAO0AniBcUBbwMhDdIOSglSBMUPQAfzDOEKEA6VAf8PfwUgCK0Kcg91C68IIQ9PBQUHxwGcC1sPIwf1DSkG3Qt3AagHXAzFAO0NvAJIBogBggSICgQPIQcyDCIAsw4HBW0KywMYDWEFgAoMAvkMqAm9BTgPNQwrArkHmgkwDm4CZgg9A/sNHAcvChkFWABXBnUKqQvZABQGFALCAwwHQgsmAOMNPwP/BIgAJwdXAaUMhwhACogEMgmgAjcIsADYDzkFRwpKBOcKagUKCGULSg6gCIkNdwVfAnMJhAPrCAkC+w/cBmUIMQCwDtAHqwTLABgLQQcuBDoGGw1RA+wKsQwABQgM4wBUCx4PdQJyCOUMZgMhBdoNwwnuDuYL7whIDVcEFQq3BtcMoQmtDXIKjQLdA64OzQCnDVkF+wwKCwkDDAlgDW8C8wYrD6sMfgCcA78G5gHuBxULQg9WBjMN+AcODPcC3A01C48GWQO0D1wI+g2+AiEKUQ5gAcAE2gaLAPIPhAd7CcUDwgXPCzMOhAG2B/0IzQIkBN0HnAA/BbUCrwe/Dt0BcwjYAl8EHAZSD9ILRgbgByEMrAEUCjUEqA6SBo0AUw6tCaEBswRpCbAK4w8JDJoAEA2dBC0BXAuCBW8BEwqEBB8CxAyLCdcKzgFkBYEMowAKCa0LVA9+CPEJSAL9Bb0NqAEBCUQHeQSmCj4PJwAMDWcKZAaRDDwPswkXAQMM0QWXD4ILSQ4hCC8AUAkoAqoKXwOLD/sFrgfzAcwMDQi1BfgLAwNLB5IOvwWEAvsE4Qg4A0IKjgevDQUE5g5NBt8INw9HBaEANgZ6DZUDsQfXDpcFegfPAkIN9wM+DsAKnAT1DKUPgACvDJ0ChAaVC2AFqw9cAfEKXQMxBnkNpQrTA7cA9ga2AckKewXTDMMEFw7KBtIIXQBYDHQJvgRFC6sDqA/YCJINSQFHCDcN9QkNDoMGhw+VAmwJagDbCngMFAGHB30LAQPADrUI1wveCSAC4APkCkYANQbWCysBpwjBAswHYQqNA5oFvAmMDsMDUAhhAhkJmQTSDX0IEALOBBUJAA34CR4Ecg0kA/EPoAdYAfwLDgRwCsgNJgPZDoABGApSAFoF/gpBBIkLKQBTB/kD8AC8C2UFTg7BBjMI0gIBDtcDIgkIDQIHhQQkAOEPwAayDZsM5Aj9DvIE4wY5D2EMBAF9Bp8Lzg1fB3MB0wqaBrIMdQ5tBzsA3AvaD8wGdw67As0HCA8yBvsIxwBdC78JlgIbDzUFRAHQBpQIZQ1cBtEH8QxjAvIGeA8RAzEM7Q6RCmQIqwFVDJADXA8oBfQJKAaRD0cBMgqSAvcKPQWQCPcAxQRDCq8BEggIC5MDgwnXBHsO4wHZCJ8EJQ34DqYB7AmbA/MFigr+At4HcgFfC28FbQClCwoCfwzuBkIEpw4hBrAMfAeTC74PaQWxAu4Luw7qA1gKvg3yBfMIFgUxAv4Fiw2wBCMJpwrwATENmwACDGUC9ATlB4QM7w1CAxIMhQ4/B2ADSw2jAiAOVADxBeoMFwo5A4UPmQAGCMkCFwWoC+AAHw0XD2MFxAmTDLgDLgqKDZkItQQQCkcO2QJLCCgAGgkXAtwDsQkIAdEKiwTnAUcJtQAlCLkB3wo4DsgJpwcvA94PCgDOB/YFYwtYB6oIoQ3PCgIPpwUVAXgJOQaWAUgLqQ8GBsIJDAxQB9cPkwEcCM4GnwpTDPAF1Q3FCMAPowcnCSQCEgRWDuoAWAY0Dw8H8QKADwkBbQXpDBQL1QR/DZoKGQ7KB50MTw7BCBgH2Q+oDOkEDA/1A3cABA1fAW0LiAaIDAQOrwPEDtwCQwR6BmcAlgMbCRoHeg+CCpkC8QcoBKwINQEwBeYDwwh/C14Ehw1AAg8EuQkMAHAGIwR1AR4MfAYRC3UIWg1ICc8BMwTGCrAHugsRCdEBBwdwDzcDcQaTAAYF/AI+BjcAngp8BToDYAtcB20MngaPCPsOTwSUCeIB2QTjCT4BDgnPD00MyQlrDkUCPg2zA/YERg4JDQQAZAzpDpIKHQ3LAsYObACoBScPRQeFC2kD4wzDCqQNAgXdDk8ANgeaAggFRAx8Dg0AMg1iBoED2g7GCSIBLwyOCLEOowtTCWoP3gMFDLQNIQFnCSkCPQoNA1YFlwpqAnEOZwjtC6AGUA26CpQF/QGXB6wE7wsPCIQArgvyCKEF/AnIBoACqwebAZkJsAbVCrwM5ghLAYIOxwdlCT0CPQcjA9gJsgvlA7UPZAoHCPUFjAnvBEkClg3kBzAEAgY6CooEmAIbB2cB+gzfB1kCowaDCE0O2QU2Db0P5gAbDJYH0AWUAHkPuALoBz8AzAMDDg0LRQHcBfkJFA+pBmsBNgNiD4cEmQuzDeUFVQ6PBAIIBgK9A2sKSwXIAQsOngV1D54ITQHdDcsFiwzTACIDcwt9AdMPEwxJCt4AGA6pDMMB5w8fC8INkAV6CrIE2wk6D6AD4QsaAHsEIgfRCEQOcANfDXwKGQRyC/8FDg/HDFYIaAZVD/wMaQLrA60MrAcyCzgNBwFVCMcDlgBOChgD1QsGDnYG9A9ADF0EWwvAAH0KdAy5BCoICwJWCVUHYw5UDdcGqAMyCEQFqwb7CisDJAiKBq4A3QgUAwoPlQBCDJIBTQW3B7wOiAkNAjsL2gRiAVEJCQcEAjsOfgmQBIUCDAq9AGQDxwhXC4oFlgmODgMCHgmFBrkKog80DJsIIw8TAd0EtQlhAHkI2Qa6DqIDSgaRAsoO4gbpCiAPLQRbBT8CPQkqC3sA5A6TAuMIhA4rBS4N/glRBKwMRQgDBgIO0whLC60CjwrsDK4DSQ+nBtYN+gsPBb4MigjkACMLKQcrDBUFuQ01B4oB4g1lAO4EfwOvBRsOpgItBTcH7QEWBhoNUQehCzsDUw1wAnkJuAcDDQgJ+gANDI4DNgDdDJsK4QdHD5sEJA2pCV8MpgSSAIsLLwIkD04HpwFkC44COwcVBP4PewYuASoFUwieAAgKugIvCCEA6A9aA2sFzQ16AXcPBAmvChgE9Q9jBo4KWwguDxIKfgwwAIkJfg5VBP0KQgk8Am0O0gWsCvoEFQwjAMcPbwRFCr4FyQ3OCI0GtAERDB0BQwbzAmsHpQGyDyAHaAkJBqkDtgpyDhIFWQ1XCkwAfAxBCZQNcAemCycNqgX5DiYEzgowBkQKqQdnDLkDLQa2AlMAdgwRCBID8gtJDSQBvAYhBMgHegtDA5QMgQCvD9QDYQjJADsPiQG/DaQFEAsHA0UO2QdCAscE/A+jCdEDqw3VCH8OoguYBW4KSgPsDXkMAwC4CKwGTgFOCQAPSwPBBUYCPARkD/QCMQkTAoML+AZuDZ4BmQ5SAqAJyw5NCMcLWA6WBc4J4QFjBEwHkALgCsIP2AGiDTsG6gjYB5UFbAqzDAsHMAl8C4wHSgKkCLQGPAGeDHAJcAvsAh0OWgcaBX4KKwAHBLAIwQwpATEIvARWD8ILHQPIDE0EagY4CHYLlw42CmIAxAa2BOANwwB3CTQDeAj1C3AE0QbUAOAEVApdBzMBfA0YDwkJfQ4dBckMvAhxBTcKGQH3Du4Ctg1VAaoEFg5iA5UPZQT2CeAO9gscBWsPbgAeB88FzgDLC1AC2AyoBjIP7wEqDpQGLQt8As8JeQXbB7EPpACDCt8NLAHrBqIIOgxMDrgKLAj0BbUMPw8zBV8AIw4CC3gNMAKPD1UDkgTHCugFNACNC9IJsQCSA6IOoQISDcYEHQuABrELiwIACioGwgimAFsNmgPCAYkHfwoBBHMOEw0RCoAIjQ92A40J8wdBBeUJ2QPoDnIHDAH0DSECHAnsCzsFqQK2DHME+gGLBXwDmgHUD+8DXQJzB9oKXwY5CZcDpQg5DEUGPwn0DPQHxAL7Bs4D2A1UBvsH/QveBnoJoQcOAAYJRQ8ECBoM1gGZDNUGJAvtBekN+AiKAh8MIwguA+YEkAEPBjgLvgBkDcACBAxmAM4FPw3kCx0E1grfBp4D3A6YB8cJjA8zC1INVQmRByoMzQlaCwEB2w3aAsYPOgEmBcUHQgC0DtcBZgvMD2oMcAg6AnYPaQFgCuwDowHvD30MFQMpBcgAUA5cBbcO1wJICBsBzQtQBB8PAQa4AdwKqw5BDJ0H6A3LBMUKbAaSD1gIhQoWA88IUwapDnQB7wyzCB8AswU+AyUH0gB5DjMGOQAgBf8OkgiRBCUKQwcWDU8LQA4QAxYKiQUKBOUAtAmjBAsN6golBaAMXw4FBhoKOAT5DWkKZQc1A2AJLgA1CvEE5A+CCfcGxAAFCoEN6QYLAP8IygP/AQcPnQg2AX4EsA3JAQMF8A9IAOoJ0QRRC2sCyg14CmsMegi/AkoKLATrDHgCdQZdDZEBqgzHBU8C3wlEBM8G5wvEDQsJZwaJDn4BVAdBAxIJ7QBqCOQCpwsOB9AB6QWDDQ8LOwQQB5gNYguyAyICTwxaDhMFiwgGBNUPsQUqDQ0KKAdFA7cMpwnHBogL4wePDOMCvA0nCBEGEw8DB4EEZAGQDSQFUA+EC0oIlA6ACVwD5geeC/MD+g64ANQImA8WAdQH5wKODBkLogX9CaANcwbNDt8E+AxoAL4IXQ8nDBABNAh9D44FsAGiBx8ODAYoCE4DHAv5Ad4LlQnWAmsL0ACDBcMLbw5UAqcDGg/uALsJHwfEC8kDogBiCX4DvQviD0sJxQauAU8D9QYyAQsLhgWZDxsAVAl7B28NIgZyArIKgAQiDwkAKQirAkEPcQCGCzgCdge4CdENfAS9ApsJ4gRWAsELiAO5DEkJ9ACuChcNVgBlD50G/Q0gAbwHIg54BKQPFwkFAcYHlArhBfgNFwR2BcABbQ9fCjsN5QH5B/gFVwAWCzwN8gn/DZcEjAwcAmMKogZlDggDeAu/BGYMkQ0RB1EKQwVhDQQEPAyWCDYEdAqcD3MDGQYXC48HYQ5/BlwN+QiyDlUG3QJ0D/0DRgW+CZ8HpAP8BOYM4wVxCnEIfwJJBhMLNgXyDNwILAJQC2QOugh6DFYHWAWvDr8K5QI3DgkEHQjJBXIAAAnyDggIEwRgDCMFIwEECgEIWgHtCEwD2gFmDm8JKwezAT0GJA6dBQ8Bpwz2AfwOrwDpC7YDkwqdALcEMAqYC+wGjQjMDnEBlgzLCg0JTAJRD5gDSwBKDHUN9ANZDywAWANoDZkH2AAnBrQCWgRdAdsI2Qy7BGQHaQxXAp4P4gsMAwcGwgAJDnQCpggCDb8PtANIDtMFXg/aC34G9QBAC9sP8wn9AvEL9wcvCbsGGwpKBXQIqQGhD78H9AERDhQASg0BAj4LUQbhAqYOmABqB6QLrgakDnwJSgdwAV0IJQx5Bk0K7ATND+MKwQkDD8wLdwarAB4K2w55AWQJDQWBCpIHDw0uC4EJBAf6ChAGPgItBx4LeQDRCaQEhAiJAyMNrwQaCIMAtQ2YBJoOnwNUDKUCMQ6lCXIFWgxcCRkIwwV7A3EJpwSPDQkIkQUmDMwJkwRMAfQKHwUlA9QN3AmgBNgOjwEWCbcDuwwTALQHdQN9DY8CkQhuBVgLAQedA/EN6AHKBOAPUwGMBOUOUACdCTAMGwX2B8IMnALDDWYK5wUjAsUOYQswB9wBogoYAOsPdAdiBAEN2AYCA04LRgStD3IMEwd6Dm8AXQrnA/YPdgL9DAgOwQcWAsQPEgazC0ECYAdJC8cNbQIABzEF8A1YCfgKuQ/4AxENLQBKDyIM2wDnCIkG4gJPCFIMKANYDWgEKA/vAgUOnQHqBoEPQAAdDEMJgQa6A64JowViDR4I3gW7C08B1Ap2AAUPPAfrAFIKhwGPC7ACzQi4DMEBBgerCAoGtQMQCQYMKQqOABsI0gP2DGkA/AV8CDAPlAsHAqkE8QAIBogHqQroAhsGAwgzCusOpAydCmoOqQUGChcIvQZsATgJ2QoMBPoJdQU5CFYDNQ4AAeQMYQ/DAocLKgQ7CWcC8w2hCLEDgA1iAs0MOAY/CHEEGQ+TBkgFYA50CxIBqwpTD90AkAZsA0YN6g5wBZMJpw9uBGoKKgEdCW0G4g5iCEgM2wGfDrcIVw1tBDICegXQAxEAPgfsAeAL1QDuDbcLnwVGB4YOAQxQAXQNSAeoCmkEdwhlAbUHPw78AFkK7w4OBYYGDwrlBA8J0w5GA8UN2gnXAN4KTQN9CXYExg31AkwFogyTDtAEywiXAaQKqALtByQMBQNRDQAExQy0CmEDzw3jBJ4JxAMeAUcL/g1xB6sLYwlsDQ0Ehg9QBfcIwQPfD/YAwgLgCMQETQtVAsoPqwVGDOIKjgSxBmUMdwM5B/ALsQG6DxQMjwWUBygL8gHKBWcNwAeEDx4AQQgZDB0HTAr+BwgCGwsvB3UMWgalDcYA1gajDogFrQdJAGACJgcfCowA8QZdDMMPeAayCX8BTw96Au4FRgrwB9QCQwv4AaYMVwiFDYsGBg+UAyQJuwAUBw8D1g7KCRkCcQ+VCIkAjA08AwUITgBoDkYBuATdD+wIwAPFC3MC1AwfBiUCtQ6RACkEdgkpDgAAAgRnD+sEmgttCdQB6AolDtQJ+Q8XDK4FKg/tCnsCQAVvCEADzgweBcYIQQ6XAIcMwg7/BtUJHgaWBLUKEABwDGwFWw5TCu4MyQg1AA0GFQ1FBfkK6gUhCVYLSARvCt8CUAwHCr4GhgxtAS8FMwfFCQ4O8AT1CJcLyw8kBgQDygvhCcoBqAj6AjYPVgRsCN4CRAa9BLYIoAH/A9oHNA7hALcK4Q51AKUHdAMHC5wG2ARSAfEDEg6tAC8PbgOAB+QJhQF0BkwEEQIKDvwDaAsmCDEBzwNpDhICLQ/gBkEN+gUtCJkDOgCHDmAInArODuIDQQHdCi0D2waDAWoNVAgLBZAOhgcmCykNlwYCAdIMjAu/ACsNHgOBDpsLFQYoCUANUwRMBrQLAQruD7UBTw1oCPMLjQq7ByAMEwluCzsCig9tCFUNzgvrB7EKuAa7D7IC0A23CVcMsgc6BdwAWwm6AVgPiA1BC7gF8AJ2DYoAYAZODMQHDQ/LDIkEmQo1ApAMcgaGA3AAeAViClkO6ARuBxAPZgnCBloKFQDGDFsDmQF3BxMOQwKwBUsMSQSfCYcCfA/WBRwDpAHnBOsNzQUbBJYKAAN9AMcOIgUYATwJ5QsBBfAGPQCgChcDHg55C2MHCgUmCS4CugccDJQELAmzDwkKDgK5BT4ApAmLB1oP6ABFCZsN3A8TCOQBOgkZA4cKbgHyAzMMWAJCCMEEyA55CjYMTwm7A1kI4gA4B5gOUQWFANoIIA3xDhcHlwiDDDQBbg6eB9oFwAmJAm0NsAPLB40BjQ45BPcPkwicDP4D0Q7sALMKPwR/D+IJsgFPB2MD/gSxDb0I9wv2DVIDxAXmCqIEZgKAC9gDkgzdBpQP3QVODfwHQg7FBX4P1wmMBoECTgVDALYO7QxcCqoNSQNZCwoHOwo6BPMKzAJRANMJpAaSC4YEqg+uDOcGNgssD6wFwAzrClIJYQY0AtgFLQrpAi8N6AaCDHQAhwYvDlIL2wy2APUKrAI0BPwGnAGqDjwIPgzmBugJUgUrDqcAAQtHAu4IGAWfAG8LrQOBARwN7weaD+4K7QbcBAICBAYfCYkMGwLTDRwBDgbaDO0PgANzDTMCLQkmAWoDNQgXAAoKHQJJCFQD+QA9DKkNJwEuCF4LsgXXCFcDoQ5JBZ8C1gitBQsIVw5BBvMPfgs3CecM1QMlAIMOewHICOsCzwdnBFEMwQ5IAyQKVwe4DfQILwscBDkByggKA+MLMw/yBwgAvA/eBCsIyQ5fCYMHyQQaC4QFDggMDlYKIwwEBZoNKwSVBjUNTg8nBWgHBQvWAzoOAgC4D+4BKQsUCCIKHg0vAWwPBgMZCosBiAiCAFUFggI/CskHLA3sBW8PPwuoDboJBgE0BqwLQA83Ai4GXABoBWIOowzmBecN7wDLCT0EzQr7ApsGoAvGA14ChApmAa0IHQ9zABQEGAZMD2oBBQnsDmcLpQBbCgcJngJ7D0AJMgXDB+sJjQReDVQBowPJC7UGQAR3CywHugQ6DXsKXg6lBp8P9QRNAokK+gNjADgFCAciDW4IdgGaBFcJOwzRD30HrwKHCb8DoQo0B2wCZw66BWsN+gjBABQNjAUtDDkO9gKfDA0H3wtoAl4HIguHBUsCnAeqA+AF6g10BGEBmAYuDGsD0QytBhYPaQf3BI8OhQmfDRYAdwygDvgCpAfpA4UMugCQCwIJuQZbDEwIuA4YArwDwgoUDuoHfg0aA3IESAoKDLcBOwhmD6gE4QyYCGkLvwERD2gKLgduDyoAWwZkBCwKzQFaCawNmghQAz0O3QnrC3QO0wGYDLMHOQp3DS0Cww7+CKAA0QLECqkIswB+AukHgAU+CesBJgYADFsBlwkWCDMD4w44AdcNRwO2CyYK6Q9nBdsCoQYDATkLXghRAfQONwacDUoAtQtLBhoBpQOTBzcFtwJ6BIUIsAlqC/UHbA6TBckPfwQwARkN0wZkAOoEuQiCBv8KVQD2DvgEEgvrBfAD2Qu0BcANTAxPBqwPvAptAw8PLAtfCGgP2wQaDtsFRw13BOkJZgVNBx8BLAbECE0AkQslD/AJzAXVDO8GpgPwChAFigcgAygK+A80DawJWQyIDiUBcA1xA0QCBQ3KAHoDuwpQBrgLnAlOBLYPcQzyAjUPIgSQCSwDawhCASAKggflD38JDgGRA0EKawSaDF4B/QZFBMwA4AnOAgYLBQJhBxgMlAJfDyAJcQ1HBOENJAffDM8EGgIHDhIAgA6/CHEC/gxeCZwO8QEVCFkEPABABvYKbAfYC/kFow/kBioJNwyVByAA0A7QAh8IqgFzCjoH8wDUC6AF0AzNBiwOMwAODSYCrgQ+CM8O3gF1Bw8Oowj0C7oNvAW9DLoGsQjQDw0ByAppCAcAlwzGAg4L0gG2CYID1wcpCRAE+Qs0BSsKsA/fACcEYwyNBTAL9AYLDxsD8Aj1AVQO0gSYCoIBWwQBD5cCiQjwDD4FSgu7DaUFYQlFDdIHxgGWD3kCvwtiBXgDIAvyDbYGzwxCBaoJRwD3BaQCNAp9A9UOMgDqC+EDhQUADl0GzAQ8CrIGkA9XBYsO0QArC8EPrwbTAv8HogEdBq8L1AZ2CKkAlQ1OAv8J3g2ZBeMD2QlbAJ8I5Q0xC+8FZg0fBDgKjgEWB4sD5w5TAq0EIQ7KCtAIWARdCVcPEAgABkoBXgqzAtELSw/aAwML7A+fAQMJ1QeVBI4NHQr9BxMDaAz+DowB+gehA64I/wsTBi0NfAF3CuYNbAswDYoDkQknDscCYA80CQkFugz/ALkLQw/WB94MIQNHBzkCawk/AaoLZgaDDxgJ6AvWAOEGHAplA0cGvABZB4YNmAFHDIoJJg8IBLQI8gA/BjoI9wzTBBIHLg7YCncCbwbVATEP2gDpCBEEwAtMDZAAlQo2AngHMAP9BJwIsgCDBBUHng49ATwFhgoLBBYMvgePA4IInwZ4AeUKGgbeDgcMXgXqD2cHHA4fA38Akw11BDYIvwz6D2gBSQxwDlML4ALLBp4EegDiDDIHpQ4nC54N/wJAAXUJLAzpAJIFaQ+OCzYJtAzlBjQLFQKECeQFPA7tBMMMFQ8OCjYOQgZGDzUJDwLSCj0I4Ax+B9kBLwZ4ANIPdgpqBLcNiAK0BPsAPgrNA0EACQvCBL0J0webBecJqgIAC/ME5weGCe0DtgX3CZUO6AhGCw4DuwX+AbEEWwdVCvUOIwa5Aj0N9gN7CIYADAW+AzIOcwWaB70O6gJJB00J6AM4AEQI/AEMC3IDbwzXBZMPXASHAPcNRAubDo4JJg3FAlYMkAeOD6sJQAiCDZEG6AxRCB4CPwy5DssBDQ2KDgEAKwbMDScCPQ9ZAP8MeQO+AdYPwgcxCigOWQlrAA8MJQQiCPIKwwYCCsENYgffDqcCUApEAG4MfQTMCigB/Q9MC7cFRQxhBE0NvQdgACMKgwJDDF4G9ghkAksE/gaUAaYFLgkGAFkGvgsyA50OvAFMCcAFRA+DA1IGVQsyBFIHjAMUCf4LZgQZB+8KMAiADG4GzQRDDQsBYgxoA64P1AUqAiYOHACdDyoD6gEQDKYJpgbbC04IiQ+7AaMNhghlBowCyw0xB5IJVgEJDwUF2Q1CB5gJXgMcD4EFjQ3QClII8w48CwMEOQ3fAVMFfwc6CxoEmQ3+AL0KfwisAEYJKQwpD4sKSAGBCGkNrgIuBY8JQw7BCoYCuwgsBcYGYwh7De8J0wtdBfEIjQyhBN8FEQGEDfsBVAVEA6IJFAXKDMgD5gn9AE0PKQNpBpAKwAjbA7AL+AAHDeIHKgpeAIcD1gzhBDcB/A3sB08KoQyPALcPogLuCfkG1ARWDcgPdAXgAY4GyAJdDsYFJwqIDzsB3AcZAO4D+gZID4oL9wH8Cs8AyARTA40HhgGsDhgIJQvmDz4E5QhcDpYGlguFB1oAlg7QC1oI1gQ3C9wMmwKRDswBJQbOD/kErQELDLMGcw9bAnkH7QkLA9UF1A5gBGoJTgYACGwMdg4AAoEH+QJlCp0NDAilBF4MtADkA9IGyAs=';
@@ -181,10 +230,14 @@
     'vertical': [1, [[0, 1, 1]]],
     'diagonal-1d': [1, [[1, 1, 1]]],
     'wide-fan': [32, [[1, 0, 10], [2, 0, 4], [-3, 1, 2], [-2, 1, 3], [-1, 1, 5], [0, 1, 6], [1, 1, 2]]],
-    'cross-diffusion': [4, [[1, 0, 1], [2, 0, 1], [0, 1, 1], [0, 2, 1]]]
+    'cross-diffusion': [4, [[1, 0, 1], [2, 0, 1], [0, 1, 1], [0, 2, 1]]],
+    'rain': [8, [[0, 1, 4], [0, 2, 2], [0, 3, 1], [1, 1, 1]]],
+    'streaks': [8, [[1, 0, 3], [2, 0, 2], [3, 0, 1], [4, 0, 1], [0, 1, 1]]],
+    'crisscross': [4, [[-2, 1, 1], [-1, 1, 1], [1, 1, 1], [2, 1, 1]]]
   };
   // run Floyd–Steinberg after their own step (spec §7.4, §7.5)
-  var FS_VARIANTS = { 'floyd-noise': 1, 'floyd-blue': 1, 'edge-floyd': 1, 'pixel-sort-h': 1, 'pixel-sort-v': 1, 'row-shift': 1 };
+  var FS_VARIANTS = { 'floyd-noise': 1, 'floyd-blue': 1, 'edge-floyd': 1, 'pixel-sort-h': 1, 'pixel-sort-v': 1, 'row-shift': 1,
+    'column-shift': 1, 'block-shift': 1, 'wave-shift': 1, 'melt': 1 };
 
   var DEFAULTS = {
     algorithm: 'floyd-steinberg',
@@ -309,6 +362,7 @@
     o.keyframes = nested || !Array.isArray(s.keyframes) ? [] : s.keyframes.slice(0, 64).filter(isObject)
       .map(normalizeKeyframe).sort(function (a, b) { return a.time - b.time; });
     o.loop = nested ? false : bool(s.loop, false);
+    o.audio = nested ? {} : normalizeAudio(s.audio);
     return o;
   }
 
@@ -502,6 +556,16 @@
     'waves-16': [16, function (x, y, n) {
       var d = (x % 16) - 8, s = Math.floor(d * d / 8);
       return Math.abs(2 * ((y + s) % 16) + 1 - n);
+    }],
+    'scales-16': [16, function (x, y) {
+      var u = 2 * ((x + 8 * Math.floor(y / 8)) % 16) - 15, v = 2 * (y % 8) + 1;
+      return Math.abs(u * u + v * v - 160);
+    }],
+    'bubbles-16': [16, function (x, y, n) { var u = 2 * x + 1 - n, v = 2 * y + 1 - n; return Math.abs((u * u + v * v) % 128 - 64); }],
+    'stairs-8': [8, function (x, y) { return Math.abs(2 * ((x + 2 * Math.floor(y / 2)) % 8) - 7); }],
+    'heart-16': [16, function (x, y, n) {
+      var u = 2 * x + 1 - n, v = 4 - (2 * y + 1 - n), a = u * u + v * v - 100;
+      return a * a * a - 10 * u * u * v * v * v;
     }]
   };
   var DOT_CENTRES = [8, 4, 0, 12, 16, 12, 8, 20, 0, -4, 16, -4];
@@ -575,7 +639,7 @@
     var ck = (100 + ct) / 100, cf = ck * ck;
     var sk = 1 + sat / 100;
     var gt = gm !== 1 ? gammaTable(1 / gm) : null;
-    var n = buf.length;
+    var n = br !== 0 || ct !== 0 || sat !== 0 || gm !== 1 || inv ? buf.length : 0; // neutral: already in 0-255
     for (var i = 0; i < n; i += 3) {
       var r = buf[i], g = buf[i + 1], b = buf[i + 2];
       if (br !== 0) { r = r + bOff; g = g + bOff; b = b + bOff; }
@@ -591,13 +655,13 @@
     if (s.sharpen > 0) { // unsharp mask, 3x3 box blur with clamped edges (spec §4 step 7)
       var src = buf.slice(), k = s.sharpen / 50;
       for (var y = 0; y < h; y++) {
+        var ya = clamp(y - 1, 0, h - 1) * w, yb = y * w, yc = clamp(y + 1, 0, h - 1) * w;
         for (var x = 0; x < w; x++) {
+          var xa = x > 0 ? x - 1 : 0, xc = x < w - 1 ? x + 1 : x;
           for (var c = 0; c < 3; c++) {
-            var sum = 0;
-            for (var dy = -1; dy <= 1; dy++) {
-              var yy = clamp(y + dy, 0, h - 1);
-              for (var dx = -1; dx <= 1; dx++) sum += src[(yy * w + clamp(x + dx, 0, w - 1)) * 3 + c];
-            }
+            var sum = src[(ya + xa) * 3 + c] + src[(ya + x) * 3 + c] + src[(ya + xc) * 3 + c] +
+              src[(yb + xa) * 3 + c] + src[(yb + x) * 3 + c] + src[(yb + xc) * 3 + c] +
+              src[(yc + xa) * 3 + c] + src[(yc + x) * 3 + c] + src[(yc + xc) * 3 + c];
             var o = (y * w + x) * 3 + c, v = src[o];
             buf[o] = clamp(v + (v - sum / 9) * k, 0, 255);
           }
@@ -665,11 +729,23 @@
     return C === 3 ? mean / Math.sqrt(3) : mean;
   }
 
+  // One loop per channel count (1 or 3): this runs for every pixel.
   function nearest(v, o, pv, k, C) {
+    return C === 1 ? nearest1(v[o], pv, k) : nearest3(v[o], v[o + 1], v[o + 2], pv, k);
+  }
+  function nearest1(v, pv, k) {
     var best = 0, bestD = Infinity;
     for (var i = 0; i < k; i++) {
-      var d = 0;
-      for (var c = 0; c < C; c++) { var dd = v[o + c] - pv[i * C + c]; d += dd * dd; }
+      var d = v - pv[i];
+      d *= d;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+  function nearest3(r, g, b, pv, k) {
+    var best = 0, bestD = Infinity;
+    for (var i = 0, j = 0; i < k; i++, j += 3) {
+      var dr = r - pv[j], dg = g - pv[j + 1], db = b - pv[j + 2], d = dr * dr + dg * dg + db * db;
       if (d < bestD) { bestD = d; best = i; }
     }
     return best;
@@ -679,23 +755,34 @@
     var div = kernel[0], ent = kernel[1], ne = ent.length;
     var dxs = new Int32Array(ne), dys = new Int32Array(ne), cf = new Float64Array(ne);
     for (var q = 0; q < ne; q++) { dxs[q] = ent[q][0]; dys[q] = ent[q][1]; cf[q] = ent[q][2] / div; }
-    var e = new Float64Array(C), sh = new Float64Array(C);
+    // Away from the edges every neighbor exists: add at fixed offsets, without bounds checks.
+    var mx = 0, my = 0, fwd = new Int32Array(ne), bwd = new Int32Array(ne);
+    for (q = 0; q < ne; q++) {
+      mx = Math.max(mx, Math.abs(dxs[q])); my = Math.max(my, dys[q]);
+      fwd[q] = (dys[q] * w + dxs[q]) * C; bwd[q] = (dys[q] * w - dxs[q]) * C;
+    }
     for (var y = 0; y < h; y++) {
-      var rev = serpentine && (y % 2 === 1);
+      var rev = serpentine && (y % 2 === 1), step = rev ? bwd : fwd, inside = y + my < h;
       for (var i = 0; i < w; i++) {
-        var x = rev ? w - 1 - i : i;
-        var o = (y * w + x) * C, p;
-        if (offs) {
-          for (var c0 = 0; c0 < C; c0++) sh[c0] = buf[o + c0] + offs[o + c0];
-          p = nearest(sh, 0, pv, k, C);
-        } else p = nearest(buf, o, pv, k, C);
-        out[y * w + x] = p;
-        for (var c = 0; c < C; c++) e[c] = (buf[o + c] - pv[p * C + c]) * strength;
+        var x = rev ? w - 1 - i : i, n = y * w + x, o = n * C, p, e0, e1 = 0, e2 = 0;
+        if (C === 1) {
+          p = nearest1(offs ? buf[o] + offs[o] : buf[o], pv, k);
+          e0 = (buf[o] - pv[p]) * strength;
+        } else {
+          p = offs ? nearest3(buf[o] + offs[o], buf[o + 1] + offs[o + 1], buf[o + 2] + offs[o + 2], pv, k)
+            : nearest3(buf[o], buf[o + 1], buf[o + 2], pv, k);
+          e0 = (buf[o] - pv[p * 3]) * strength; e1 = (buf[o + 1] - pv[p * 3 + 1]) * strength; e2 = (buf[o + 2] - pv[p * 3 + 2]) * strength;
+        }
+        out[n] = p;
+        var safe = inside && x >= mx && x < w - mx;
         for (q = 0; q < ne; q++) {
-          var nx = x + (rev ? -dxs[q] : dxs[q]), ny = y + dys[q];
-          if (nx < 0 || nx >= w || ny >= h) continue;
-          var no = (ny * w + nx) * C, co = cf[q];
-          for (c = 0; c < C; c++) buf[no + c] += e[c] * co;
+          if (!safe) {
+            var nx = x + (rev ? -dxs[q] : dxs[q]);
+            if (nx < 0 || nx >= w || y + dys[q] >= h) continue;
+          }
+          var no = o + step[q], co = cf[q];
+          buf[no] += e0 * co;
+          if (C === 3) { buf[no + 1] += e1 * co; buf[no + 2] += e2 * co; }
         }
       }
     }
@@ -831,6 +918,19 @@
   }
 
   function fract(v) { return v - Math.floor(v); }
+  function dist(x, y) { return Math.sqrt(x * x + y * y); }
+
+  // spec §8: nearness of the closest of one random point per 16x16 cell
+  function cellNoise(hx, hy, x, y) {
+    var ci = Math.floor(x / 16), cj = Math.floor(y / 16), best = Infinity;
+    for (var j = cj - 1; j <= cj + 1; j++) {
+      for (var i = ci - 1; i <= ci + 1; i++) {
+        var dx = x - (i + rnd(hx, i, j)) * 16, dy = y - (j + rnd(hy, i, j)) * 16, d = dx * dx + dy * dy;
+        if (d < best) best = d;
+      }
+    }
+    return best / (best + 46);
+  }
 
   // spec §8 pseudo-angle in [0, 4)
   function pseudoAngle(dx, dy) {
@@ -844,6 +944,18 @@
   function thresholdDither(buf, w, h, C, pv, k, s, out) {
     var algo = s.algorithm, spread = spreadOf(pv, k, C);
     var mat = MATRIX_DEFS[algo] !== undefined ? getMatrix(algo) : null;
+    if (mat) { // the same offsets repeat over the image
+      var mn = mat.n, offT = new Float64Array(mn * mn), px, py, mr;
+      for (px = 0; px < mn * mn; px++) offT[px] = (mat.t[px] - 0.5) * s.strength * spread;
+      for (py = 0; py < h; py++) {
+        mr = (py % mn) * mn;
+        for (px = 0; px < w; px++) {
+          var po = py * w + px, d = offT[mr + (px % mn)];
+          out[po] = C === 1 ? nearest1(buf[po] + d, pv, k) : nearest3(buf[po * 3] + d, buf[po * 3 + 1] + d, buf[po * 3 + 2] + d, pv, k);
+        }
+      }
+      return;
+    }
     var seedHash = lowbias32(s.seed >>> 0), seedHash2 = lowbias32((s.seed ^ 0x9E3779B9) >>> 0);
     var chanHash = [], octHash = [];
     for (var c0 = 0; c0 < C; c0++) chanHash.push(lowbias32((s.seed + c0) >>> 0));
@@ -856,8 +968,7 @@
       var rowHash = lowbias32((seedHash ^ y) >>> 0);
       for (var x = 0; x < w; x++) {
         var t, f, dx = x - cx, dy = y - cy, o = (y * w + x) * C, c;
-        if (mat) t = mat.t[(y % mat.n) * mat.n + (x % mat.n)];
-        else if (algo === 'random') t = lowbias32((rowHash ^ x) >>> 0) / 4294967296;
+        if (algo === 'random') t = lowbias32((rowHash ^ x) >>> 0) / 4294967296;
         else if (algo === 'ign') { f = 0.06711056 * x + 0.00583715 * y; f = 52.9829189 * (f - Math.floor(f)); t = f - Math.floor(f); }
         else if (algo === 'rings') t = fract(Math.sqrt(dx * dx + dy * dy) / 8);
         else if (algo === 'triangular') {
@@ -878,6 +989,19 @@
           t = m.t[(y % m.n) * m.n + (x % m.n)];
         }
         else if (algo === 'isolines') t = fract(keyOf(buf, o, C) / 32);
+        else if (algo === 'ripples') t = (fract(dist(x - w / 4, dy) / 12) + fract(dist(x - w * 3 / 4, dy) / 12)) * 0.5;
+        else if (algo === 'marble') t = fract(4 * valueNoise(seedHash, x, y, 32));
+        else if (algo === 'zebra') t = fract((y + 24 * valueNoise(seedHash, x, y, 32)) / 8);
+        else if (algo === 'brushed') {
+          var bi = Math.floor(x / 16), ba = rnd(seedHash, bi, y);
+          t = ba + (rnd(seedHash, bi + 1, y) - ba) * ((x - 16 * bi) / 16);
+        }
+        else if (algo === 'truchet') {
+          var ux = x % 8 + 0.5, uy = y % 8 + 0.5;
+          if (rnd(seedHash, Math.floor(x / 8), Math.floor(y / 8)) < 0.5) ux = 8 - ux;
+          t = Math.min(Math.abs(Math.min(dist(ux, uy), dist(8 - ux, 8 - uy)) - 4) * 0.375, 0.999999);
+        }
+        else if (algo === 'cells') t = cellNoise(octHash[0], octHash[1], x, y);
         else t = 0.5;
         var off = algo === 'threshold' ? 0 : (t - 0.5) * st * spread;
         for (c = 0; c < C; c++) {
@@ -925,29 +1049,42 @@
   // spec §7.5: glitch rearrangements of the working buffer
   function glitch(buf, w, h, C, s) {
     var algo = s.algorithm, src = buf.slice(), x, y, c;
-    if (algo === 'row-shift') {
-      var sh = lowbias32(s.seed >>> 0);
+    if (algo.indexOf('pixel-sort') !== 0) { // every pixel takes the value of another one
+      var sh = lowbias32(s.seed >>> 0), mod = function (v, n) { return ((v % n) + n) % n; };
       for (y = 0; y < h; y++) {
         var u = rnd(sh, 1, Math.floor(y / 4)), d = u >= 0.5 ? Math.floor(u * w / 4) : 0;
         for (x = 0; x < w; x++) {
-          var from = (((x - d) % w) + w) % w;
-          for (c = 0; c < C; c++) buf[(y * w + x) * C + c] = src[(y * w + from) * C + c];
+          var fx = x, fy = y;
+          if (algo === 'row-shift') fx = mod(x - d, w);
+          else if (algo === 'wave-shift') fx = mod(x - Math.abs(y % 64 - 32) + 16, w);
+          else if (algo === 'column-shift') {
+            var cu = rnd(sh, Math.floor(x / 4), 1);
+            if (cu >= 0.5) fy = mod(y - Math.floor(cu * h / 4), h);
+          } else if (algo === 'melt') {
+            fy = Math.max(0, y - Math.floor(rnd(sh, Math.floor(x / 2), 2) * rnd(sh, Math.floor(x / 16), 3) * h / 2));
+          } else {
+            var bi = Math.floor(x / 16), bj = Math.floor(y / 16);
+            if (rnd(sh, bi, bj) >= 0.6) {
+              fx = mod(x + Math.floor(rnd(sh, bi + 1000, bj) * 65) - 32, w);
+              fy = mod(y + Math.floor(rnd(sh, bi, bj + 1000) * 17) - 8, h);
+            }
+          }
+          for (c = 0; c < C; c++) buf[(y * w + x) * C + c] = src[(fy * w + fx) * C + c];
         }
       }
       return;
     }
-    var horiz = algo === 'pixel-sort-h', lines = horiz ? h : w, len = horiz ? w : h;
+    var horiz = algo === 'pixel-sort-h', lines = horiz ? h : w, len = horiz ? w : h, step = horiz ? 1 : w;
+    var keys = new Float64Array(len), byKey = function (a, b) { return keys[a] - keys[b]; };
     for (var l = 0; l < lines; l++) {
-      var pos = function (i) { return horiz ? l * w + i : i * w + l; };
-      var i = 0;
+      var base = horiz ? l * w : l, i = 0;
+      for (var t = 0; t < len; t++) keys[t] = keyOf(src, (base + t * step) * C, C);
       while (i < len) {
-        if (keyOf(src, pos(i) * C, C) < 64) { i++; continue; }
-        var j = i;
-        while (j < len && keyOf(src, pos(j) * C, C) >= 64) j++;
-        var run = [];
-        for (var r = i; r < j; r++) run.push(pos(r));
-        var sorted = run.slice().sort(function (a, b) { return (keyOf(src, a * C, C) - keyOf(src, b * C, C)) || 0; });
-        for (r = 0; r < run.length; r++) for (c = 0; c < C; c++) buf[run[r] * C + c] = src[sorted[r] * C + c];
+        if (keys[i] < 64) { i++; continue; }
+        var j = i, run = [];
+        while (j < len && keys[j] >= 64) run.push(j++);
+        run.sort(byKey); // stable
+        for (var r = 0; r < run.length; r++) for (c = 0; c < C; c++) buf[(base + (i + r) * step) * C + c] = src[(base + run[r] * step) * C + c];
         i = j;
       }
     }
@@ -1093,12 +1230,14 @@
         work = buf;
       }
       runAlgorithm(work, w2, h2, C, pv, k, s, idx);
-      for (y = 0; y < h; y++) {
-        var row = Math.floor(y / sc) * w2;
-        for (x = 0; x < w; x++) {
-          var p = pal[idx[row + Math.floor(x / sc)]];
-          j = (y * w + x) * 4;
-          out[j] = p[0]; out[j + 1] = p[1]; out[j + 2] = p[2]; out[j + 3] = src[j + 3];
+      var flat = new Uint8Array(k * 3);
+      for (i = 0; i < k * 3; i++) flat[i] = pal[(i - (i % 3)) / 3][i % 3];
+      for (y = 0, j = 0; y < h; y++) {
+        var q = Math.floor(y / sc) * w2, left = sc;
+        for (x = 0; x < w; x++, j += 4) {
+          var p = idx[q] * 3;
+          out[j] = flat[p]; out[j + 1] = flat[p + 1]; out[j + 2] = flat[p + 2]; out[j + 3] = src[j + 3];
+          if (--left === 0) { q++; left = sc; }
         }
       }
     }
@@ -1235,6 +1374,173 @@
     return state;
   }
 
+  // ---------------------------------------------------------------- sound (spec §16)
+
+  /** The effects that are on, in the order they apply: {id: amount}. */
+  function normalizeAudio(a) {
+    var o = {};
+    if (isObject(a)) AUDIO_EFFECTS.forEach(function (e) {
+      var v = has(a, e.id) ? clamp(num(a[e.id], 0), 0, 100) : 0;
+      if (v > 0) o[e.id] = v;
+    });
+    return o;
+  }
+
+  // Each effect fills `out` from the integer samples `x`; the result is rounded and clamped after each.
+  var AUDIO = {
+    corrupt: function (x, out, n, p, R, h) {
+      var B = Math.max(1, Math.floor(R / 16)), L = Math.max(1, Math.floor(B / 8));
+      for (var b = 0; b * B < n; b++) {
+        var s = b * B, len = Math.min(B, n - s), hit = rnd(h, b, 10) < p * 0.8, kind = Math.floor(rnd(h, b, 11) * 5);
+        var back = Math.max(0, b - 1 - Math.floor(rnd(h, b, 12) * 8)) * B;
+        for (var i = 0; i < len; i++) {
+          out[s + i] = !hit ? x[s + i] : kind === 0 ? 0 : kind === 1 ? x[s + i % L] : kind === 2 ? x[s + len - 1 - i] :
+            kind === 3 ? x[back + i] : x[s + i - i % 32];
+        }
+      }
+    },
+    loss: function (x, out, n, p) {
+      var M = 512, N = 1024, K = Math.floor(M * (1 - 0.85 * p)), lim = 0.01 * p * p, T = fftTables(), W = T.window;
+      var re = new Float64Array(N), im = new Float64Array(N), P = new Float64Array(M + 1), i, k;
+      for (var s = -M; s < n; s += M) {
+        for (i = 0; i < N; i++) { re[i] = s + i >= 0 && s + i < n ? x[s + i] * W[i] : 0; im[i] = 0; }
+        fft(re, im, -1);
+        var top = 0;
+        for (k = 0; k <= M; k++) { P[k] = re[k] * re[k] + im[k] * im[k]; if (P[k] > top) top = P[k]; }
+        for (k = 0; k <= M; k++) {
+          if (k <= K && P[k] >= lim * top) continue;
+          re[k] = im[k] = 0;
+          if (k > 0 && k < M) re[N - k] = im[N - k] = 0;
+        }
+        fft(re, im, 1);
+        for (i = Math.max(0, -s); i < N && s + i < n; i++) out[s + i] += re[i] / N * W[i];
+      }
+    },
+    downsample: function (x, out, n, p, R) {
+      var H = 1 + Math.floor(p * p * R / 1600 + 0.5);
+      for (var i = 0; i < n; i++) out[i] = x[i - i % H];
+    },
+    bitcrush: function (x, out, n, p) {
+      var q = Math.pow(2, Math.floor(13 * p + 0.5));
+      for (var i = 0; i < n; i++) out[i] = Math.floor(x[i] / q + 0.5) * q;
+    },
+    drive: function (x, out, n, p) {
+      var g = 40 * p * p, a = (1 + g) * (1 - 0.5 * p);
+      for (var i = 0; i < n; i++) out[i] = x[i] * a / (1 + Math.abs(x[i]) / 32768 * g);
+    },
+    robot: function (x, out, n, p, R) {
+      for (var i = 0; i < n; i++) out[i] = x[i] * (1 - p) + x[i] * swing(i * 55 / R) * p;
+    },
+    wobble: function (x, out, n, p, R) {
+      var D = p * R * 0.012;
+      for (var i = 0; i < n; i++) {
+        var t = Math.max(0, i - D * (0.5 + 0.4 * swing(i * 0.7 / R) + 0.1 * swing(i * 6 / R))), j = Math.floor(t);
+        out[i] = x[j] + (x[Math.min(j + 1, n - 1)] - x[j]) * (t - j);
+      }
+    },
+    noise: function (x, out, n, p, R, h, c) {
+      for (var i = 0; i < n; i++) {
+        var u = rnd(h, i, 20 + c);
+        out[i] = x[i] + (u - 0.5) * 6000 * p + (u < 0.0002 * p ? 16000 * p : 0);
+      }
+    },
+    telephone: function (x, out, n, p, R) {
+      var a = boxSum(x, n, Math.floor(R / 12000)), b = boxSum(x, n, Math.floor(R / 800));
+      for (var i = 0; i < n; i++) out[i] = x[i] * (1 - p) + (a.sum[i] / a.size - b.sum[i] / b.size) * 1.5 * p;
+    },
+    muffle: function (x, out, n, p, R) {
+      var a = boxSum(x, n, Math.floor(p * p * R / 700));
+      for (var i = 0; i < n; i++) out[i] = a.sum[i] / a.size;
+    },
+    echo: function (x, out, n, p, R) {
+      var D = Math.max(1, Math.floor(R * 0.28)), f = 0.3 + 0.35 * p, m = 0.7 * p, y = new Float64Array(n);
+      for (var i = 0; i < n; i++) {
+        var old = i >= D ? y[i - D] : 0;
+        y[i] = x[i] + f * old;
+        out[i] = x[i] + m * old;
+      }
+    },
+    reverb: function (x, out, n, p, R, h, c) {
+      var g = 0.7 + 0.2 * p, wet = new Float64Array(n), y = new Float64Array(n), i, D;
+      [0.0297, 0.0371, 0.0411, 0.0437].forEach(function (s) {
+        D = Math.max(1, Math.floor(R * s)) + 23 * c;
+        for (i = 0; i < n; i++) {
+          y[i] = x[i] + g * ((i >= D ? y[i - D] : 0) + (i > D ? y[i - D - 1] : 0)) * 0.5;
+          wet[i] += y[i];
+        }
+      });
+      [0.005, 0.0017].forEach(function (s) {
+        D = Math.max(1, Math.floor(R * s)) + 23 * c;
+        for (i = 0; i < n; i++) {
+          var old = i >= D ? y[i - D] : 0;
+          y[i] = wet[i] + 0.5 * old;
+          wet[i] = old - wet[i];
+        }
+      });
+      for (i = 0; i < n; i++) out[i] = x[i] * (1 - 0.3 * p) + wet[i] * 0.15 * p;
+    }
+  };
+
+  // a smooth wave in [-1, 1] with period 1, made of two parabolas
+  function swing(t) { t = fract(t); return t < 0.5 ? 16 * t * (0.5 - t) : -16 * (t - 0.5) * (1 - t); }
+
+  // sums over the samples i - r … i + r (missing samples count as 0): integers, so exact
+  function boxSum(x, n, r) {
+    var sum = new Float64Array(n), acc = 0, i;
+    for (i = 0; i < Math.min(r, n); i++) acc += x[i];
+    for (i = 0; i < n; i++) {
+      if (i + r < n) acc += x[i + r];
+      if (i - r > 0) acc -= x[i - r - 1];
+      sum[i] = acc;
+    }
+    return { sum: sum, size: 2 * r + 1 };
+  }
+
+  var _fft = null;
+  function fftTables() { // cosines rounded to 2^-24, so every engine has the same ones
+    if (_fft) return _fft;
+    var c = new Float64Array(1024), w = new Float64Array(1024), rev = new Uint16Array(1024);
+    for (var i = 0; i < 1024; i++) {
+      c[i] = Math.floor(Math.cos(2 * Math.PI * i / 1024) * 16777216 + 0.5) / 16777216;
+      w[i] = Math.floor(Math.sin(Math.PI * (i + 0.5) / 1024) * 16777216 + 0.5) / 16777216;
+      for (var b = 0; b < 10; b++) if (i >> b & 1) rev[i] |= 512 >> b;
+    }
+    return (_fft = { cos: c, window: w, rev: rev });
+  }
+
+  function fft(re, im, sign) {
+    var T = fftTables(), C = T.cos, i, j, t;
+    for (i = 0; i < 1024; i++) {
+      j = T.rev[i];
+      if (j > i) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (var half = 1; half < 1024; half *= 2) {
+      var step = 512 / half;
+      for (j = 0; j < half; j++) {
+        var wr = C[j * step], wi = sign * C[(j * step + 768) % 1024];
+        for (var a = j; a < 1024; a += 2 * half) {
+          var b = a + half, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr; im[b] = im[a] - ti;
+          re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+
+  /** Sound effects of a recipe's `audio` on 16-bit samples: one Int16Array per channel, returns new ones. */
+  function applyAudio(channels, rate, effects, seed) {
+    var fx = normalizeAudio(effects), h = lowbias32(clamp(Math.trunc(num(seed, 1)), -MAX_SEED, MAX_SEED) >>> 0);
+    return channels.map(function (ch, c) {
+      var x = Int16Array.from(ch), n = x.length, out = new Float64Array(n);
+      for (var id in fx) {
+        out.fill(0);
+        AUDIO[id](x, out, n, fx[id] / 100, rate, h, c);
+        for (var i = 0; i < n; i++) x[i] = clamp(Math.floor(out[i] + 0.5), -32768, 32767);
+      }
+      return x;
+    });
+  }
+
   // ---------------------------------------------------------------- files (spec §15)
 
   /** An RGBA image as SVG text: one rectangle per area of one color (spec §15.1). */
@@ -1324,6 +1630,7 @@
     recipeAt: recipeAt,
     duration: duration,
     steady: steady,
+    applyAudio: applyAudio,
     toSVG: toSVG,
     paletteFile: paletteFile,
     readPaletteFile: readPaletteFile,
@@ -1337,6 +1644,7 @@
     algorithms: ALGORITHMS,
     palettes: PALETTES,
     looks: LOOKS,
+    audioEffects: AUDIO_EFFECTS,
     asciiChars: ASCII_CHARS,
     asciiRamp: ASCII_RAMP,
     asciiGlyphs: ASCII_GLYPHS,

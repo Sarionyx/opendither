@@ -7,6 +7,9 @@ use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 use std::time::Instant;
 
+mod sound;
+pub use sound::{apply_audio, audio_effects, AudioEffect};
+
 const PALETTES_JSON: &str = include_str!("../../../spec/palettes.json");
 const LOOKS_JSON: &str = include_str!("../../../spec/looks.json");
 const FONT_JSON: &str = include_str!("../../../spec/ascii-font.json");
@@ -48,6 +51,9 @@ pub fn kernel(id: &str) -> Option<(f64, &'static [(i64, i64, i64)])> {
         "diagonal-1d" => (1.0, &[(1, 1, 1)]),
         "wide-fan" => (32.0, &[(1, 0, 10), (2, 0, 4), (-3, 1, 2), (-2, 1, 3), (-1, 1, 5), (0, 1, 6), (1, 1, 2)]),
         "cross-diffusion" => (4.0, &[(1, 0, 1), (2, 0, 1), (0, 1, 1), (0, 2, 1)]),
+        "rain" => (8.0, &[(0, 1, 4), (0, 2, 2), (0, 3, 1), (1, 1, 1)]),
+        "streaks" => (8.0, &[(1, 0, 3), (2, 0, 2), (3, 0, 1), (4, 0, 1), (0, 1, 1)]),
+        "crisscross" => (4.0, &[(-2, 1, 1), (-1, 1, 1), (1, 1, 1), (2, 1, 1)]),
         _ => return None,
     })
 }
@@ -166,6 +172,8 @@ pub struct Settings {
     pub keyframes: Vec<Keyframe>,
     /// `loop`: repeat the keyframes
     pub looped: bool,
+    /// sound effects that are on and their amounts, in the order they apply (spec §16)
+    pub audio: Vec<(String, f64)>,
 }
 
 /// A keyframe (spec §14.1): the recipe values `set` at `time` seconds.
@@ -459,6 +467,7 @@ fn normalize_inner(v: &Value, nested: bool) -> Settings {
     Settings {
         keyframes,
         looped: !nested && boolean(s.get("loop"), false),
+        audio: if nested { Vec::new() } else { sound::normalize(s.get("audio")) },
         algorithm: algorithm.to_string(),
         strength: clamp(num(s.get("strength"), 1.0), 0.0, 2.0),
         serpentine: boolean(s.get("serpentine"), true),
@@ -515,6 +524,7 @@ impl Settings {
             "time": n(k.time), "ease": k.ease, "set": k.set,
         })).collect()));
         m.insert("loop".into(), json!(self.looped));
+        m.insert("audio".into(), Value::Object(self.audio.iter().map(|(id, v)| (id.clone(), n(*v))).collect()));
         Value::Object(m)
     }
 }
@@ -646,6 +656,16 @@ fn ranked_def(id: &str) -> Option<(i64, fn(i64, i64, i64) -> i64)> {
         "triangle-8" => (8, |x, y, n| { let (u, v) = (2 * x + 1 - n, 2 * y + 1 - n); (2 * u.abs() + v).max(-2 * v) }),
         "weave-8" => (8, |x, y, _| if (x / 4 + y / 4) % 2 == 0 { (2 * (y % 4) + 1 - 4).abs() } else { (2 * (x % 4) + 1 - 4).abs() }),
         "waves-16" => (16, |x, y, n| { let d = (x % 16) - 8; (2 * ((y + d * d / 8) % 16) + 1 - n).abs() }),
+        "scales-16" => (16, |x, y, _| {
+            let (u, v) = (2 * ((x + 8 * (y / 8)) % 16) - 15, 2 * (y % 8) + 1);
+            (u * u + v * v - 160).abs()
+        }),
+        "bubbles-16" => (16, |x, y, n| (((2 * x + 1 - n).pow(2) + (2 * y + 1 - n).pow(2)) % 128 - 64).abs()),
+        "stairs-8" => (8, |x, y, _| (2 * ((x + 2 * (y / 2)) % 8) - 7).abs()),
+        "heart-16" => (16, |x, y, n| {
+            let (u, v) = (2 * x + 1 - n, 4 - (2 * y + 1 - n));
+            (u * u + v * v - 100).pow(3) - 10 * u * u * v.pow(3)
+        }),
         _ => return None,
     })
 }
@@ -1157,6 +1177,24 @@ fn fract(v: f64) -> f64 {
     v - v.floor()
 }
 
+fn dist(x: f64, y: f64) -> f64 {
+    (x * x + y * y).sqrt()
+}
+
+/// spec §8: nearness of the closest of one random point per 16x16 cell.
+fn cell_noise(hx: u32, hy: u32, x: usize, y: usize) -> f64 {
+    let (ci, cj) = ((x / 16) as i64, (y / 16) as i64);
+    let mut best = f64::INFINITY;
+    for j in cj - 1..=cj + 1 {
+        for i in ci - 1..=ci + 1 {
+            let dx = x as f64 - (i as f64 + rnd(hx, i as u32, j as u32)) * 16.0;
+            let dy = y as f64 - (j as f64 + rnd(hy, i as u32, j as u32)) * 16.0;
+            best = best.min(dx * dx + dy * dy);
+        }
+    }
+    best / (best + 46.0)
+}
+
 /// spec §8 pseudo-angle in [0, 4).
 fn pseudo_angle(dx: f64, dy: f64) -> f64 {
     if dx == 0.0 && dy == 0.0 {
@@ -1227,6 +1265,23 @@ fn threshold_dither(buf: &[f64], j: &Job, s: &Settings, out: &mut [u16]) {
                         m[(y % n) * n + (x % n)]
                     }
                     "isolines" => fract(key_of(buf, o, j.cc) / 32.0),
+                    "ripples" => {
+                        let (xf, wf) = (x as f64, j.w as f64);
+                        (fract(dist(xf - wf / 4.0, dy) / 12.0) + fract(dist(xf - wf * 3.0 / 4.0, dy) / 12.0)) * 0.5
+                    }
+                    "marble" => fract(4.0 * value_noise(seed_hash, x, y, 32)),
+                    "zebra" => fract((y as f64 + 24.0 * value_noise(seed_hash, x, y, 32)) / 8.0),
+                    "brushed" => {
+                        let i = (x / 16) as u32;
+                        let a = rnd(seed_hash, i, y as u32);
+                        a + (rnd(seed_hash, i + 1, y as u32) - a) * ((x % 16) as f64 / 16.0)
+                    }
+                    "truchet" => {
+                        let (ux, uy) = ((x % 8) as f64 + 0.5, (y % 8) as f64 + 0.5);
+                        let ux = if rnd(seed_hash, (x / 8) as u32, (y / 8) as u32) < 0.5 { 8.0 - ux } else { ux };
+                        ((dist(ux, uy).min(dist(8.0 - ux, 8.0 - uy)) - 4.0).abs() * 0.375).min(0.999999)
+                    }
+                    "cells" => cell_noise(oct_hash[0], oct_hash[1], x, y),
                     _ => 0.5,
                 }
             };
@@ -1290,15 +1345,34 @@ fn pick_offsets(buf: &[f64], j: &Job, s: &Settings) -> Vec<f64> {
 fn glitch(buf: &mut [f64], j: &Job, s: &Settings) {
     let (w, h, cc) = (j.w, j.h, j.cc);
     let src = buf.to_vec();
-    if s.algorithm == "row-shift" {
+    if !s.algorithm.starts_with("pixel-sort") {
+        // every pixel takes the value of another one
         let sh = lowbias32(seed32(s.seed));
+        let shift = |u: f64, n: usize| if u >= 0.5 { (u * n as f64 / 4.0).floor() as i64 } else { 0 };
         for y in 0..h {
-            let u = rnd(sh, 1, (y / 4) as u32);
-            let d = if u >= 0.5 { (u * w as f64 / 4.0).floor() as i64 } else { 0 };
+            let d = shift(rnd(sh, 1, (y / 4) as u32), w);
             for x in 0..w {
-                let from = (x as i64 - d).rem_euclid(w as i64) as usize;
+                let (xi, yi) = (x as i64, y as i64);
+                let (fx, fy) = match s.algorithm.as_str() {
+                    "row-shift" => (xi - d, yi),
+                    "wave-shift" => (xi - (yi % 64 - 32).abs() + 16, yi),
+                    "column-shift" => (xi, yi - shift(rnd(sh, (x / 4) as u32, 1), h)),
+                    "melt" => {
+                        let d = rnd(sh, (x / 2) as u32, 2) * rnd(sh, (x / 16) as u32, 3) * h as f64 / 2.0;
+                        (xi, (yi - d.floor() as i64).max(0))
+                    }
+                    _ => {
+                        let (bi, bj) = ((x / 16) as u32, (y / 16) as u32);
+                        if rnd(sh, bi, bj) >= 0.6 {
+                            (xi + (rnd(sh, bi + 1000, bj) * 65.0).floor() as i64 - 32, yi + (rnd(sh, bi, bj + 1000) * 17.0).floor() as i64 - 8)
+                        } else {
+                            (xi, yi)
+                        }
+                    }
+                };
+                let from = fy.rem_euclid(h as i64) as usize * w + fx.rem_euclid(w as i64) as usize;
                 for c in 0..cc {
-                    buf[(y * w + x) * cc + c] = src[(y * w + from) * cc + c];
+                    buf[(y * w + x) * cc + c] = src[from * cc + c];
                 }
             }
         }
@@ -1339,7 +1413,7 @@ fn run_algorithm(work: &mut [f64], j: &Job, s: &Settings, idx: &mut [u16]) {
             let offs = pick_offsets(work, j, s);
             error_diffuse(work, j, fs, s.serpentine, s.strength, idx, Some(&offs));
         }
-        "pixel-sort-h" | "pixel-sort-v" | "row-shift" => {
+        "pixel-sort-h" | "pixel-sort-v" | "row-shift" | "column-shift" | "block-shift" | "wave-shift" | "melt" => {
             glitch(work, j, s);
             error_diffuse(work, j, fs, s.serpentine, s.strength, idx, None);
         }

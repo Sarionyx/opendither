@@ -479,6 +479,108 @@
     },
     {
       "settings": {
+        "algorithm": "rain"
+      },
+      "sha256": "0918fd7ddfb38c6968dc9355012d7685846095e535c44dfc29f8f523c58f7de1"
+    },
+    {
+      "settings": {
+        "algorithm": "streaks"
+      },
+      "sha256": "a012ea524dc1de067ce66af3a12f5123c46d9c33d0a735a7ebe11ddfa6067fbc"
+    },
+    {
+      "settings": {
+        "algorithm": "crisscross"
+      },
+      "sha256": "9ec5bb97195980ac54ca3481c6cb4f899720cdbef89ac3b710cfabf8ba2463b4"
+    },
+    {
+      "settings": {
+        "algorithm": "scales-16"
+      },
+      "sha256": "aa31b534805b5fd9be90e0262c7d5d608782c3624583feac0fbc56d3dcd20b80"
+    },
+    {
+      "settings": {
+        "algorithm": "bubbles-16"
+      },
+      "sha256": "0e838bf0a09c2830d72c9184464570581d1d066315824b7ba27fa4e34ed4ad2e"
+    },
+    {
+      "settings": {
+        "algorithm": "stairs-8"
+      },
+      "sha256": "88290a6d2f89e3c0dc8397d44f2c603a4b3aa8da34ba403a5462dab22334578c"
+    },
+    {
+      "settings": {
+        "algorithm": "heart-16"
+      },
+      "sha256": "eaf91b412ba631dd3ae045e6bd1021778dd929e0491aa20adaad950558e3797b"
+    },
+    {
+      "settings": {
+        "algorithm": "ripples"
+      },
+      "sha256": "8c459b545498836983a09aa45f00933e60b2954c4e94a003956a80a6a68cc3eb"
+    },
+    {
+      "settings": {
+        "algorithm": "truchet"
+      },
+      "sha256": "27cd9cb516604e25d87e7a564383a73fd4aab02a04551fff8e9ec886323e116a"
+    },
+    {
+      "settings": {
+        "algorithm": "cells"
+      },
+      "sha256": "a9fcf120a6e194096f0cb5922f1693a1964d061d6a0d7192a207811e4745bf8b"
+    },
+    {
+      "settings": {
+        "algorithm": "marble"
+      },
+      "sha256": "565d141098a8cd80e0ec8498398c9e4d1f93931645a8dda1ce201d6b15028e13"
+    },
+    {
+      "settings": {
+        "algorithm": "brushed"
+      },
+      "sha256": "6fed26f3b8dc5d165dedea44ea8d14e19c1958bcce638f936f10d8815ecb33ef"
+    },
+    {
+      "settings": {
+        "algorithm": "zebra"
+      },
+      "sha256": "895e67ada7fffcd1fcd0342a3a857f9d3f5ccf47ef14a6be2916aee35a13126d"
+    },
+    {
+      "settings": {
+        "algorithm": "column-shift"
+      },
+      "sha256": "7d604b4e59d40d81518fb2470b3bdf6acecf1907291f7d5db2a7bf0ca7916772"
+    },
+    {
+      "settings": {
+        "algorithm": "block-shift"
+      },
+      "sha256": "893876e0887b802b65c3c79a4645416ec6068b379e5bb144df73ed5d0e657fa7"
+    },
+    {
+      "settings": {
+        "algorithm": "wave-shift"
+      },
+      "sha256": "80f6331c24dcee204060000888c39b8b93616597bd92f38ac55cb0c0a6197b2d"
+    },
+    {
+      "settings": {
+        "algorithm": "melt"
+      },
+      "sha256": "5fc368d61393176828277bb738c4736bcb3da7f648af2adb8cfadc29f26e1db2"
+    },
+    {
+      "settings": {
         "algorithm": "floyd-steinberg",
         "serpentine": false
       },
@@ -1215,6 +1317,234 @@
         "steady": 1
       },
       "sha256": "6bf552e6706fce8b427c9771c43c3cee948104d2b58d4bdf08ae84c9387c7b74"
+    }
+  ],
+  "sounds_description": "Sound effects (spec 16) on 30000 stereo samples: left = |i*7 % 800 - 400|*60 - 12000 + i*i % 4001, right = (|i*37 % 400 - 200| - 100)*320 where i % 12000 < 5000, else 0. Hash = sha256 of the interleaved 16-bit little-endian result.",
+  "sound_length": 30000,
+  "sounds": [
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "corrupt": 100
+      },
+      "sha256": "b1c85828f790255e4e6bce09afa0da168202d15a857a8275379cf939e31ac78a"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "corrupt": 37.5
+      },
+      "sha256": "f29adf3719dc39869be72adf5e88c4af277c72920f66dbd0368cd62016cdac56"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "loss": 100
+      },
+      "sha256": "1ed299e392fcdb3ca89e7f520e719ac97d0e26612f4232498158b6de7a15e688"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "loss": 37.5
+      },
+      "sha256": "8e65c27afaba1d46cc4257d978e64731fa987239a2b5f61d9a6e6fca8b659553"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "downsample": 100
+      },
+      "sha256": "2e1dc1845710cf205bf44c96196c97415eea390587655fa016ce9970a64e3af1"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "downsample": 37.5
+      },
+      "sha256": "74f3c8f8ecf0ddb7c59370c341a92c710e40fcb985beacfde4896628f7ba58af"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "bitcrush": 100
+      },
+      "sha256": "6a0f5fa7dcc7af5d55fca7c123fceccc772c39fc1c7862672f6611323b20d65d"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "bitcrush": 37.5
+      },
+      "sha256": "a8022956b3bed0e763fe4a3b8a2e63adc0eb7e8a9f3df62a4b33fa72b2fa19c9"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "drive": 100
+      },
+      "sha256": "0b96c6b5b088556bd4a0fcc9d695ba236ed95ff62eede950a7ef9046736e445e"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "drive": 37.5
+      },
+      "sha256": "44d9efc3855543184ee6e8b447c98675bd536115ff6642f9ef5d2801a980c003"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "robot": 100
+      },
+      "sha256": "5bda3789d5a807660cc39e0841ca99ce61c112077325cfb0933c1297f2950b2c"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "robot": 37.5
+      },
+      "sha256": "8643d450844c425e26f9a7d073b7648c7e0756e7aae5552ed105cde72ac78604"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "wobble": 100
+      },
+      "sha256": "3291752cba67a43a0d637e4e0cfb86ae2e78a2eac2c2b8ffa5722289892e654c"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "wobble": 37.5
+      },
+      "sha256": "1cc7577b1870a520590b9a51a3a03643783b841caef77707380c13846d6488bc"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "noise": 100
+      },
+      "sha256": "e200b965edb226594ffd99ce0bfd31ec3c144395801a8720b584cecba11af6ca"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "noise": 37.5
+      },
+      "sha256": "78217077c45bc8318323a4873659b0f84b1d0b5f6aab2aa0705dfe411234d70b"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "telephone": 100
+      },
+      "sha256": "38fddb672cbd62f06978799f3c128c8cda4c7c07db76480b3af64d9374b60ab5"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "telephone": 37.5
+      },
+      "sha256": "8c65ec873f73ebbe7c5a6f59aeff027bff565f1eea0e204b0bf62244a99faa63"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "muffle": 100
+      },
+      "sha256": "5e2e8208ec8d9cf8c95b5f08132575410bb463ec3c254caa0d37b7a5b7045f43"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "muffle": 37.5
+      },
+      "sha256": "e594dc15e48666dd66805e487742a20766a5eed6ed5a666af10701610d967a6c"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "echo": 100
+      },
+      "sha256": "ed0aa542bd8c69786092322bd5b8b6523c39a802227ece721ffa825d710e31eb"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "echo": 37.5
+      },
+      "sha256": "59e579ef39037da66eb8ef0321556147c2417e4c5cd840611f2b768fee33725f"
+    },
+    {
+      "rate": 44100,
+      "seed": 1,
+      "audio": {
+        "reverb": 100
+      },
+      "sha256": "cffbc88f310b0821e830d01eefd26728757f6dd297a0ae6b74f300c038f177d0"
+    },
+    {
+      "rate": 8000,
+      "seed": 1,
+      "audio": {
+        "reverb": 37.5
+      },
+      "sha256": "0437263295664665e01806f4307af7ac6d8dfe51d7835756a8596e163bd57862"
+    },
+    {
+      "rate": 48000,
+      "seed": -7,
+      "audio": {
+        "corrupt": 50,
+        "loss": 50,
+        "downsample": 50,
+        "bitcrush": 50,
+        "drive": 50,
+        "robot": 50,
+        "wobble": 50,
+        "noise": 50,
+        "telephone": 50,
+        "muffle": 50,
+        "echo": 50,
+        "reverb": 50
+      },
+      "sha256": "d81bed4c200b320aeb84162b7e80906218a9dea8d94ba9df95434e3ca78c8d55"
+    },
+    {
+      "rate": 22050,
+      "seed": 42,
+      "audio": {
+        "reverb": "30",
+        "corrupt": 250,
+        "nope": 10,
+        "echo": -5,
+        "noise": true,
+        "drive": null
+      },
+      "sha256": "5faf2a6902020845c03124c9920b35686d6e27c10102d8ec703c796076a5bef2"
     }
   ]
 }

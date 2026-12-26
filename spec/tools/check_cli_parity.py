@@ -10,6 +10,7 @@ SVG and palette files byte for byte and recipe files as JSON.
 Needs the opendither Python package installed. Exits 1 on any difference.
 """
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,11 @@ RUNS = [
      "{inp}/photo.png"],
     ["-l", "newspaper", "--export-scale", "2", "-o", "{out}/w.svg"],
 ]
+# sound effects, on an audio file and on a video (only with FFmpeg)
+SOUND_RUNS = [
+    ["--audio", "corrupt=60,loss=70,wobble,reverb=30", "--seed", "5", "-o", "{out}/s.wav", "{inp}/clip.mp4.wav"],
+    ["-l", "worn-cassette", "-o", "{out}/v.mkv", "{inp}/clip.mp4"],
+]
 
 
 def make_inputs(d):
@@ -48,6 +54,12 @@ def make_inputs(d):
     (d / "batch").mkdir()
     for i in range(2):
         Image.fromarray(np.rot90(img, i * 2).copy()).save(d / "batch" / f"p{i}.png")
+    if shutil.which("ffmpeg"):
+        for name in ("clip.mp4", "clip.mp4.wav"):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=96x64:d=1:r=10", "-f", "lavfi",
+                            "-i", "aevalsrc=0.5*sin(440*t*6.28*(1+t)):d=1", "-pix_fmt", "yuv420p", str(d / name)],
+                           check=True, stdin=subprocess.DEVNULL)
+        RUNS.extend(SOUND_RUNS)
     (d / "keyframes.json").write_text(json.dumps({
         "algorithm": "atkinson", "palette": "sunset", "colorMode": "rgb", "loop": True,
         "layers": [{"select": "group", "colors": ["#ff0000", "#00ff00", "#0000ff"], "group": 2, "recipe": {"look": "newspaper"}}],
@@ -76,11 +88,18 @@ def frames(path):
         return [(np.asarray(f.convert("RGBA")), f.info.get("duration")) for f in ImageSequence.Iterator(im)]
 
 
+def decoded(path):
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "framemd5", "-"], capture_output=True, check=True,
+                          stdin=subprocess.DEVNULL).stdout
+
+
 def same(a, b):
     if a.suffix == ".json":
         return json.loads(a.read_text()) == json.loads(b.read_text())
     if a.suffix in (".txt", ".svg", ".gpl", ".hex"):
         return a.read_bytes() == b.read_bytes()
+    if a.suffix in (".wav", ".mkv"):  # the same ffmpeg writes both: compare what it decodes
+        return decoded(a) == decoded(b)
     fa, fb = frames(a), frames(b)
     return len(fa) == len(fb) and all(x.shape == y.shape and (x == y).all() and da == db for (x, da), (y, db) in zip(fa, fb))
 

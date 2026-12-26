@@ -14,12 +14,23 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const VIDEO_EXT: &[&str] = &["mp4", "mov", "m4v", "webm", "mkv", "avi"];
+pub const AUDIO_EXT: &[&str] = &["wav", "mp3", "flac", "ogg", "opus", "m4a", "aac"];
+/// Sound going through the effects.
+const PCM: [&str; 6] = ["-f", "s16le", "-ar", "48000", "-ac", "2"];
 /// Long side of live frames.
 pub const LIVE_MAX: usize = 960;
 const CAMERA_SIZE: (usize, usize) = (640, 480);
 
+fn has_ext(path: &Path, list: &[&str]) -> bool {
+    path.extension().and_then(|e| e.to_str()).map_or(false, |e| list.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 pub fn is_video(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).map_or(false, |e| VIDEO_EXT.contains(&e.to_ascii_lowercase().as_str()))
+    has_ext(path, VIDEO_EXT)
+}
+
+pub fn is_audio(path: &Path) -> bool {
+    has_ext(path, AUDIO_EXT)
 }
 
 // ------------------------------------------------------------------ animation
@@ -343,24 +354,90 @@ pub fn audio_levels(path: &Path, fps: f64) -> Result<Vec<f64>, String> {
     }).collect())
 }
 
-/// Pipes RGBA frames into ffmpeg. `audio_from` muxes the sound of that file.
+/// The sound of a video or audio file with the recipe's `audio` effects (spec §16): interleaved
+/// stereo samples at 48 kHz.
+/// ponytail: the whole track is in memory (11 MB a minute, about 10 times that while it is processed).
+pub fn read_sound(path: &Path, recipe: &Value) -> Result<Vec<i16>, String> {
+    let out = tool("ffmpeg")
+        .args(["-v", "error", "-nostdin", "-i"]).arg(url(path)).arg("-vn").args(PCM).arg("-")
+        .stdin(Stdio::null()).output().map_err(|e| missing(e, "ffmpeg"))?;
+    if !out.status.success() {
+        return Err(format!("ffmpeg failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let samples: Vec<i16> = out.stdout.chunks_exact(4).flat_map(|b| [i16::from_le_bytes([b[0], b[1]]), i16::from_le_bytes([b[2], b[3]])]).collect();
+    let r = engine::normalize(recipe);
+    Ok(engine::apply_audio(&samples, 2, 48000, &r.to_json()["audio"], r.seed))
+}
+
+/// Samples in a temporary file, deleted when dropped.
+struct TempSound(PathBuf);
+
+impl TempSound {
+    fn new(samples: &[i16]) -> Result<TempSound, String> {
+        static N: AtomicU64 = AtomicU64::new(0);
+        let name = format!("opendither-{}-{}.pcm", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
+        let t = TempSound(std::env::temp_dir().join(name));
+        let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        std::fs::write(&t.0, bytes).map_err(|e| format!("{}: {e}", t.0.display()))?;
+        Ok(t)
+    }
+}
+
+impl Drop for TempSound {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// An audio file through the recipe's sound effects into `dst`. Returns its length in seconds.
+pub fn render_audio(src: &Path, dst: &Path, recipe: &Value) -> Result<f64, String> {
+    let samples = read_sound(src, recipe)?;
+    let file = TempSound::new(&samples)?;
+    let out = tool("ffmpeg").args(["-v", "error", "-nostdin", "-y"]).args(PCM).arg("-i").arg(url(&file.0)).arg(url_out(dst))
+        .stdin(Stdio::null()).output().map_err(|e| missing(e, "ffmpeg"))?;
+    if !out.status.success() {
+        return Err(format!("ffmpeg failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    Ok(samples.len() as f64 / 2.0 / 48000.0)
+}
+
+/// The sound of an encoded video.
+pub enum Sound<'a> {
+    None,
+    File(&'a Path),
+    /// from `read_sound`
+    Samples(Vec<i16>),
+}
+
+/// Pipes RGBA frames into ffmpeg, with a sound.
 pub struct Encoder {
+    _sound: Option<TempSound>,
     child: Child,
     stdin: Option<ChildStdin>,
     scale: usize,
 }
 
 impl Encoder {
-    pub fn new(dst: &Path, w: usize, h: usize, fps: f64, audio_from: Option<&Path>, scale: usize) -> Result<Encoder, String> {
+    pub fn new(dst: &Path, w: usize, h: usize, fps: f64, sound: Sound, scale: usize) -> Result<Encoder, String> {
         let ext = dst.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let mut cmd = tool("ffmpeg");
         cmd.args(["-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s"])
             .arg(format!("{}x{}", w * scale.max(1), h * scale.max(1)))
             .args(["-r", &format!("{fps:.6}"), "-i", "-"]);
-        if let Some(a) = audio_from {
-            cmd.arg("-i").arg(url(a)).args(["-map", "0:v:0", "-map", "1:a:0?", "-shortest"]);
+        let has_audio = !matches!(sound, Sound::None) && ext != "gif";
+        let mut temp = None;
+        match sound {
+            Sound::None => {}
+            Sound::File(f) => { cmd.arg("-i").arg(url(f)); }
+            Sound::Samples(s) => {
+                let t = TempSound::new(&s)?;
+                cmd.args(PCM).arg("-i").arg(url(&t.0));
+                temp = Some(t);
+            }
         }
-        let has_audio = audio_from.is_some() && ext != "gif";
+        if has_audio {
+            cmd.args(["-map", "0:v:0", "-map", "1:a:0?", "-shortest"]);
+        }
         match ext.as_str() {
             "gif" => { cmd.args(["-an", "-f", "gif"]); }
             "webm" => {
@@ -376,7 +453,7 @@ impl Encoder {
         cmd.arg(url_out(dst)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(|e| missing(e, "ffmpeg"))?;
         let stdin = child.stdin.take();
-        Ok(Encoder { child, stdin, scale: scale.max(1) })
+        Ok(Encoder { _sound: temp, child, stdin, scale: scale.max(1) })
     }
 
     pub fn write(&mut self, img: &Image) -> Result<(), String> {
@@ -408,7 +485,8 @@ fn url_out(path: &Path) -> String {
     format!("file:{}", abs.to_string_lossy())
 }
 
-/// Dithers every frame of a video file into `dst` (.mp4, .webm, .mov, .mkv or .gif), keeping its sound.
+/// Dithers every frame of a video file into `dst` (.mp4, .webm, .mov, .mkv or .gif), keeping its sound,
+/// with the recipe's `audio` effects (spec §16).
 /// `progress(done, total)` returns false to stop early. Returns the number of frames written.
 pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_side: usize, export_scale: usize,
                     mut progress: impl FnMut(usize, usize) -> bool) -> Result<usize, String> {
@@ -417,8 +495,13 @@ pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_sid
     let total = ((info.duration * info.fps).round() as usize).max(1);
     let levels = if anim.driver == Driver::Media && info.audio { audio_levels(src, info.fps)? } else { Vec::new() };
     let keep_audio = info.audio && !dst.extension().map_or(false, |e| e.eq_ignore_ascii_case("gif"));
+    let sound = match keep_audio {
+        false => Sound::None,
+        true if engine::normalize(recipe).audio.is_empty() => Sound::File(src),
+        true => Sound::Samples(read_sound(src, recipe)?),
+    };
     let mut frames = Frames::file(src, w, h, info.fps)?;
-    let mut enc = Encoder::new(dst, w, h, info.fps, keep_audio.then_some(src), export_scale)?;
+    let mut enc = Encoder::new(dst, w, h, info.fps, sound, export_scale)?;
     let mut animator = Animator::new(recipe, anim, levels);
     let mut n = 0usize;
     while let Some(frame) = frames.next_frame() {
@@ -444,7 +527,7 @@ pub fn render_video(src: &Path, dst: &Path, recipe: &Value, anim: &Anim, max_sid
 /// An animation of a still image into a video file (spec §14). Returns the number of frames.
 pub fn render_still(img: &Image, dst: &Path, recipe: &Value, anim: &Anim, fps: f64, duration: Option<f64>,
                     export_scale: usize) -> Result<usize, String> {
-    let mut enc = Encoder::new(dst, img.width, img.height, fps, None, export_scale)?;
+    let mut enc = Encoder::new(dst, img.width, img.height, fps, Sound::None, export_scale)?;
     let mut animator = Animator::new(recipe, anim, Vec::new());
     let times = animation_times(recipe, fps, duration);
     for &t in &times {

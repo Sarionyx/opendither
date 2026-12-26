@@ -82,6 +82,21 @@ fn reproduces_reference_sequences() {
 }
 
 #[test]
+fn reproduces_reference_sounds() {
+    let spec: Value = serde_json::from_str(include_str!("../../spec/test-vectors.json")).unwrap();
+    let mut samples = Vec::new();
+    for i in 0..spec["sound_length"].as_i64().unwrap() {
+        samples.push(((i * 7 % 800 - 400).abs() * 60 - 12000 + i * i % 4001) as i16);
+        samples.push(if i % 12000 < 5000 { ((i * 37 % 400 - 200).abs() - 100) * 320 } else { 0 } as i16);
+    }
+    for c in spec["sounds"].as_array().unwrap() {
+        let out = engine::apply_audio(&samples, 2, c["rate"].as_u64().unwrap() as u32, &c["audio"], c["seed"].as_i64().unwrap());
+        let bytes: Vec<u8> = out.iter().flat_map(|v| v.to_le_bytes()).collect();
+        assert_eq!(hex(&bytes), c["sha256"].as_str().unwrap(), "{c}");
+    }
+}
+
+#[test]
 fn keyframes_layer_colors_svg_and_palette_files() {
     use serde_json::json;
     let r = json!({"loop": true, "keyframes": [{"time": 0.5, "ease": "ease-out", "set": {"contrast": 60}}]});

@@ -49,7 +49,8 @@ Arguments of the wrong type are failures. Arguments the schema doesn't list are 
 ### `list_styles`
 
 `kind` (default `all`) picks the keys: `{"algorithms": [{"id", "name", "group"}], "looks": [{"id",
-"name", "recipe"}], "palettes": [{"id", "name", "colors"}]}`, in engine order.
+"name", "recipe"}], "palettes": [{"id", "name", "colors"}],
+"audio": [{"id", "name", "hint"}]}`, in engine order.
 
 ### `dither_image`
 

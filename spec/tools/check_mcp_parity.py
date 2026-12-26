@@ -91,8 +91,8 @@ def main(rust_bin):
                 ("nope", {}),
             ]
             if clip:
-                calls.append(("dither_video", {"input": clip, "output": str(tmp / "v.mp4"), "recipe": {"look": "pixel-art"},
-                                               "animation": {"source": "media", "target": "scale", "boil": True}}))
+                calls.append(("dither_video", {"input": clip, "output": str(tmp / "v.mp4"), "recipe": {"look": "pixel-art", "audio": {"echo": 40}},
+                                               "overwrite": True, "animation": {"source": "media", "target": "scale", "boil": True}}))
                 calls.append(("dither_video", {"input": clip, "output": str(tmp / "w.mp4"), "recipe": {
                     "algorithm": "atkinson", "keyframes": [{"time": 0.5, "set": {"scale": 6}}]}, "animation": {"steady": 4}}))
             replies = session(cmd, calls)

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ._spec_data import ALGORITHMS, ASCII_CHARS, ASCII_GLYPHS, ASCII_RAMP, BLUE_NOISE_64
+from ._spec_data import ALGORITHMS, AUDIO_EFFECTS, ASCII_CHARS, ASCII_GLYPHS, ASCII_RAMP, BLUE_NOISE_64
 from ._diffuse import ENGINE, PATHS, diffuse, queue_diffuse
 from .palettes import PALETTES, find_look, find_palette
 
@@ -45,10 +45,13 @@ KERNELS = {
     "diagonal-1d": (1, [(1, 1, 1)]),
     "wide-fan": (32, [(1, 0, 10), (2, 0, 4), (-3, 1, 2), (-2, 1, 3), (-1, 1, 5), (0, 1, 6), (1, 1, 2)]),
     "cross-diffusion": (4, [(1, 0, 1), (2, 0, 1), (0, 1, 1), (0, 2, 1)]),
+    "rain": (8, [(0, 1, 4), (0, 2, 2), (0, 3, 1), (1, 1, 1)]),
+    "streaks": (8, [(1, 0, 3), (2, 0, 2), (3, 0, 1), (4, 0, 1), (0, 1, 1)]),
+    "crisscross": (4, [(-2, 1, 1), (-1, 1, 1), (1, 1, 1), (2, 1, 1)]),
 }
 # run Floyd–Steinberg after their own step (spec §7.4, §7.5)
 _FS_OFFSETS = {"floyd-noise", "floyd-blue", "edge-floyd"}
-_FS_GLITCH = {"pixel-sort-h", "pixel-sort-v", "row-shift"}
+_FS_GLITCH = {"pixel-sort-h", "pixel-sort-v", "row-shift", "column-shift", "block-shift", "wave-shift", "melt"}
 
 _ALGO_IDS = {a["id"] for a in ALGORITHMS}
 
@@ -196,7 +199,15 @@ def normalize_settings(s=None, _nested=False, **kw):
     o["keyframes"] = [] if _nested or not isinstance(keys, list) else sorted(
         (_normalize_keyframe(k) for k in keys[:MAX_KEYFRAMES] if isinstance(k, dict)), key=lambda k: k["time"])
     o["loop"] = False if _nested else _bool(s.get("loop"), False)
+    o["audio"] = {} if _nested else _normalize_audio(s.get("audio"))
     return o
+
+
+def _normalize_audio(a):
+    """The sound effects that are on, in the order they apply: {id: amount} (spec §16)."""
+    a = a if isinstance(a, dict) else {}
+    o = {e["id"]: _clamp(_num(a.get(e["id"]), 0.0), 0.0, 100.0) for e in AUDIO_EFFECTS}
+    return {k: v for k, v in o.items() if v > 0}
 
 
 # ----------------------------------------------------------------------------- keyframes (spec §14.1)
@@ -362,6 +373,16 @@ def _f_weave(x, y, n):
     return abs(2 * (y % 4) + 1 - 4) if (x // 4 + y // 4) % 2 == 0 else abs(2 * (x % 4) + 1 - 4)
 
 
+def _f_scales(x, y, n):
+    u, v = 2 * ((x + 8 * (y // 8)) % 16) - 15, 2 * (y % 8) + 1
+    return abs(u * u + v * v - 160)
+
+
+def _f_heart(x, y, n):
+    u, v = 2 * x + 1 - n, 4 - (2 * y + 1 - n)
+    return (u * u + v * v - 100) ** 3 - 10 * u * u * v ** 3
+
+
 _MATRIX_DEFS = {
     "bayer-2": 2, "bayer-4": 4, "bayer-8": 8, "bayer-16": 16,
     "cluster-4": (4, _f_cluster),
@@ -391,6 +412,10 @@ _MATRIX_DEFS = {
     "triangle-8": (8, lambda x, y, n: max(2 * abs(2 * x + 1 - n) + (2 * y + 1 - n), -2 * (2 * y + 1 - n))),
     "weave-8": (8, _f_weave),
     "waves-16": (16, lambda x, y, n: abs(2 * ((y + ((x % 16) - 8) ** 2 // 8) % 16) + 1 - n)),
+    "scales-16": (16, _f_scales),
+    "bubbles-16": (16, lambda x, y, n: abs(((2 * x + 1 - n) ** 2 + (2 * y + 1 - n) ** 2) % 128 - 64)),
+    "stairs-8": (8, lambda x, y, n: abs(2 * ((x + 2 * (y // 2)) % 8) - 7)),
+    "heart-16": (16, _f_heart),
 }
 _matrix_cache = {}
 
@@ -661,6 +686,23 @@ def _value_noise(seed_hash, h, w, S):
     return a + (b - a) * sy
 
 
+def _dist(x, y):
+    return np.sqrt(x * x + y * y)
+
+
+def _cell_noise(hx, hy, h, w):
+    """spec §8: nearness of the closest of one random point per 16x16 cell."""
+    x = np.arange(w, dtype=np.int64)[None, :]
+    y = np.arange(h, dtype=np.int64)[:, None]
+    best = np.full((h, w), np.inf)
+    for dj in (-1, 0, 1):
+        for di in (-1, 0, 1):
+            i, j = x // 16 + di, y // 16 + dj
+            dx, dy = x - (i + _rnd(hx, i, j)) * 16, y - (j + _rnd(hy, i, j)) * 16
+            best = np.minimum(best, dx * dx + dy * dy)
+    return best / (best + 46)
+
+
 def _centre_offsets(h, w):
     dx = np.broadcast_to(np.arange(w, dtype=np.float64)[None, :] - (w - 1) / 2, (h, w))
     dy = np.broadcast_to(np.arange(h, dtype=np.float64)[:, None] - (h - 1) / 2, (h, w))
@@ -720,6 +762,23 @@ def _threshold_map(algo, h, w, seed):
         return np.broadcast_to(_rnd(sh, x, 0), (h, w))
     if algo == "r2":
         return _fract(0.5 + x.astype(np.float64) * 0.7548776662466927 + y.astype(np.float64) * 0.5698402909980532)
+    if algo == "ripples":
+        dy = y - (h - 1) / 2
+        return (_fract(_dist(x - w / 4, dy) / 12) + _fract(_dist(x - w * 3 / 4, dy) / 12)) * 0.5
+    if algo == "marble":
+        return _fract(4 * _value_noise(sh, h, w, 32))
+    if algo == "zebra":
+        return _fract((y + 24 * _value_noise(sh, h, w, 32)) / 8)
+    if algo == "brushed":
+        i = x // 16
+        a = _rnd(sh, i, y)
+        return a + (_rnd(sh, i + 1, y) - a) * ((x - 16 * i) / 16)
+    if algo == "truchet":
+        ux, uy = x % 8 + 0.5, y % 8 + 0.5
+        ux = np.where(_rnd(sh, x // 8, y // 8) < 0.5, 8 - ux, ux)
+        return np.minimum(np.abs(np.minimum(_dist(ux, uy), _dist(8 - ux, 8 - uy)) - 4) * 0.375, 0.999999)
+    if algo == "cells":
+        return _cell_noise(sh, lowbias32((seed + 1) & _MASK), h, w)
     return np.full((h, w), 0.5)
 
 
@@ -751,12 +810,24 @@ def _glitch(work, s):
     """spec §7.5 rearrangements of the working buffer (returns a new array)."""
     h, w, C = work.shape
     algo = s["algorithm"]
-    if algo == "row-shift":
+    if not algo.startswith("pixel-sort"):  # every pixel takes the value of another one
         sh = lowbias32(s["seed"] & _MASK)
-        u = _rnd(sh, 1, np.arange(h) // 4)
-        d = np.where(u >= 0.5, np.floor(u * w / 4), 0).astype(np.int64)
-        cols = (np.arange(w)[None, :] - d[:, None]) % w
-        return work[np.arange(h)[:, None], cols]
+        x, y = np.arange(w)[None, :], np.arange(h)[:, None]
+        if algo in ("row-shift", "column-shift"):
+            rows = algo == "row-shift"
+            u, size = (_rnd(sh, 1, y // 4), w) if rows else (_rnd(sh, x // 4, 1), h)
+            d = np.where(u >= 0.5, np.floor(u * size / 4), 0).astype(np.int64)
+            return work[y, (x - d) % w] if rows else work[(y - d) % h, x]
+        if algo == "wave-shift":
+            return work[y, (x - np.abs(y % 64 - 32) + 16) % w]
+        if algo == "melt":
+            d = np.floor(_rnd(sh, x // 2, 2) * _rnd(sh, x // 16, 3) * h / 2).astype(np.int64)
+            return work[np.maximum(0, y - d), x]
+        bi, bj = x // 16, y // 16
+        moved = _rnd(sh, bi, bj) >= 0.6
+        fx = (x + np.floor(_rnd(sh, bi + 1000, bj) * 65).astype(np.int64) - 32) % w
+        fy = (y + np.floor(_rnd(sh, bi, bj + 1000) * 17).astype(np.int64) - 8) % h
+        return work[np.where(moved, fy, y), np.where(moved, fx, x)]
     out = work.copy()
     src = work if algo == "pixel-sort-h" else work.transpose(1, 0, 2)
     dst = out if algo == "pixel-sort-h" else out.transpose(1, 0, 2)

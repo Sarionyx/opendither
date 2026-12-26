@@ -2,13 +2,13 @@
   {
     "name": "list_styles",
     "title": "List OpenDither styles",
-    "description": "List what OpenDither can do: algorithms (id, name, group), looks (ready-made recipes) and palettes (id and colors). Use the ids in a recipe.",
+    "description": "List what OpenDither can do: algorithms (id, name, group), looks (ready-made recipes), palettes (id and colors) and audio (sound effects for videos). Use the ids in a recipe.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "kind": {
           "type": "string",
-          "enum": ["all", "algorithms", "looks", "palettes"],
+          "enum": ["all", "algorithms", "looks", "palettes", "audio"],
           "description": "What to list. Default all."
         }
       },
@@ -19,7 +19,7 @@
   {
     "name": "dither_image",
     "title": "Dither an image",
-    "description": "Dither an image file and save the result. Returns the output path, the palette used and a preview so you can see the result. A recipe is a JSON object; every key is optional. Main keys: look (a look id, other keys override it), algorithm (e.g. floyd-steinberg, atkinson, bayer-8, halftone-8, blue-noise, sunburst, pixel-sort-v), palette (a preset id like 1-bit, newsprint, riso, vapor, or a list of hex colors), colorMode (luminance, rgb or original), scale (pixel size 1-64), strength (0-2), brightness, contrast and saturation (-100 to 100), gamma (0.1-5), sharpen (0-100), invert, adaptive (build an N-color palette from the image), ascii (true for ASCII art), chars (the ASCII characters to use, for the darkest areas first, e.g. ' .:-=+*#%@'), lowpoly (triangle size, experimental), seed, then (a list of recipes applied after) and layers (a list of {select: luminance|edge|hue|group, min, max, groups, group, colors, recipe} that restyle part of the image; colors fixes a group layer's colors, e.g. from detect_colors, so it follows them through a video) and keyframes (a list of {time in seconds, ease: linear|ease-in|ease-out|ease-in-out|step, set: {key: value}} that move scale, strength, brightness, contrast, saturation, gamma, sharpen, lowpoly or seed over time, or switch algorithm, palette, colorMode, invert, ascii or chars, in videos; loop: true repeats them). Call list_styles for every id.",
+    "description": "Dither an image file and save the result. Returns the output path, the palette used and a preview so you can see the result. A recipe is a JSON object; every key is optional. Main keys: look (a look id, other keys override it), algorithm (e.g. floyd-steinberg, atkinson, bayer-8, halftone-8, blue-noise, sunburst, pixel-sort-v), palette (a preset id like 1-bit, newsprint, riso, vapor, or a list of hex colors), colorMode (luminance, rgb or original), scale (pixel size 1-64), strength (0-2), brightness, contrast and saturation (-100 to 100), gamma (0.1-5), sharpen (0-100), invert, adaptive (build an N-color palette from the image), ascii (true for ASCII art), chars (the ASCII characters to use, for the darkest areas first, e.g. ' .:-=+*#%@'), lowpoly (triangle size, experimental), seed, then (a list of recipes applied after) and layers (a list of {select: luminance|edge|hue|group, min, max, groups, group, colors, recipe} that restyle part of the image; colors fixes a group layer's colors, e.g. from detect_colors, so it follows them through a video) and keyframes (a list of {time in seconds, ease: linear|ease-in|ease-out|ease-in-out|step, set: {key: value}} that move scale, strength, brightness, contrast, saturation, gamma, sharpen, lowpoly or seed over time, or switch algorithm, palette, colorMode, invert, ascii or chars, in videos; loop: true repeats them) and audio (sound effects of a video, {effect id: amount 0-100}, e.g. {\"corrupt\": 40, \"reverb\": 30}). Call list_styles for every id.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -38,12 +38,12 @@
   {
     "name": "dither_video",
     "title": "Dither a video",
-    "description": "Dither every frame of a video file and save it with its sound. Needs FFmpeg installed. The recipe is the same as for dither_image. animation makes a setting move: source media follows the video's sound, pulse follows a beat; boil changes the noise every frame. This can take a while for long videos: use max_size to work on smaller frames.",
+    "description": "Dither every frame of a video file and save it with its sound. Needs FFmpeg installed. The recipe is the same as for dither_image; its audio key changes the sound (corrupt, loss, downsample, bitcrush, drive, robot, wobble, noise, telephone, muffle, echo, reverb). animation makes a setting move: source media follows the video's sound, pulse follows a beat; boil changes the noise every frame. This can take a while for long videos: use max_size to work on smaller frames.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "input": { "type": "string", "description": "Path of the video (.mp4, .mov, .m4v, .webm, .mkv or .avi)." },
-        "output": { "type": "string", "description": "Where to save: .mp4, .webm or .gif. Default: the input's name plus -dithered.mp4, in the same folder." },
+        "output": { "type": "string", "description": "Where to save: .mp4, .mov, .webm, .mkv or .gif. Default: the input's name plus -dithered.mp4, in the same folder." },
         "recipe": { "type": "object", "description": "The settings, as for dither_image. Its keyframes follow the video's time." },
         "animation": {
           "type": "object",

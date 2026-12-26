@@ -35,6 +35,7 @@ A recipe is a JSON object. Missing keys take the default.
 | `layers`      | array of layers          | `[]`                | regions of the image restyled with their own recipe (§13) |
 | `keyframes`   | array of keyframes       | `[]`                | values that change over time, for videos and animations (§14.1) |
 | `loop`        | boolean                  | `false`             | repeat the keyframes (§14.1) |
+| `audio`       | object                   | `{}`                | sound effects of a video: effect id → amount, 0 – 100 (§16) |
 
 `look` (optional): the id of an entry in `spec/looks.json`. Its `recipe` is applied first and every
 other key in the recipe overrides it.
@@ -51,6 +52,7 @@ of the wrong type the same way. "Spaces" below means leading and trailing spaces
   empty, and true otherwise. Null, a list or an object means the default.
 - **Strings** (`algorithm`, `colorMode`, `chars`, `look`, a layer's `select`, a keyframe's `ease`): any other type, or an
   unknown value, means the default.
+- **Objects** (`audio`): any other type means `{}`. Unknown effects and amounts of 0 are dropped.
 - **Lists** (`then`, `layers`, `keyframes`): any other type means `[]`; entries that are not objects
   are dropped. (A layer's `colors` is a list of colors, read as §13 says.)
 
@@ -122,22 +124,24 @@ skipped.
 | `floyd-steinberg`, `false-floyd-steinberg`, `jarvis-judice-ninke`, `stucki`, `burkes`, `sierra`, `sierra-two-row`, `sierra-lite`, `atkinson`, `stevenson-arce`, `fan`, `shiau-fan`, `shiau-fan-2` | error diffusion | §7 |
 | `riemersma`, `dot-diffusion` | error diffusion | §7.1, §7.2 |
 | `simple-2d`, `horizontal`, `vertical`, `diagonal-1d`, `wide-fan`, `cross-diffusion` | error diffusion | §7 |
+| `rain`, `streaks`, `crisscross` | error diffusion | §7 |
 | `floyd-noise`, `floyd-blue`, `edge-floyd` | error diffusion | §7.4 |
 | `spiral-scan`, `z-order` | error diffusion | §7.1 queue along another path |
 | `knoll-8`, `knoll-4` | pattern | §7.3 |
 | `engrave`, `isolines` | pattern | §8 |
-| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `bayer-32`, `ordered-3`, `cluster-4`, `cluster-8`, `halftone-8`, `lines-h`, `lines-v`, `lines-h-8`, `lines-v-8`, `diagonal`, `anti-diagonal`, `blue-noise`, `halftone-16`, `diamond-8`, `square-8`, `cross-8`, `grid-8`, `crosshatch-8`, `zigzag-8`, `spiral-8`, `bricks-8`, `dots-offset-8`, `donut-8`, `star-8`, `triangle-8`, `weave-8`, `waves-16` | ordered | §8 |
-| `rings`, `sunburst`, `vortex` | ordered | §8, around the image centre |
+| `bayer-2`, `bayer-4`, `bayer-8`, `bayer-16`, `bayer-32`, `ordered-3`, `cluster-4`, `cluster-8`, `halftone-8`, `lines-h`, `lines-v`, `lines-h-8`, `lines-v-8`, `diagonal`, `anti-diagonal`, `blue-noise`, `halftone-16`, `diamond-8`, `square-8`, `cross-8`, `grid-8`, `crosshatch-8`, `zigzag-8`, `spiral-8`, `bricks-8`, `dots-offset-8`, `donut-8`, `star-8`, `triangle-8`, `weave-8`, `waves-16`, `scales-16`, `bubbles-16`, `stairs-8`, `heart-16` | ordered | §8 |
+| `rings`, `sunburst`, `vortex`, `ripples` | ordered | §8, around the image centre |
 | `rgb-halftone` | ordered | §8, one shifted screen per channel |
 | `random` | noise | seeded hash noise |
 | `ign` | noise | interleaved gradient noise |
-| `triangular`, `rgb-noise`, `value-noise`, `clouds`, `block-noise`, `line-noise`, `column-noise`, `r2` | noise | §8 |
-| `pixel-sort-h`, `pixel-sort-v`, `row-shift` | glitch | §7.5 |
+| `triangular`, `rgb-noise`, `value-noise`, `clouds`, `block-noise`, `line-noise`, `column-noise`, `r2`, `truchet`, `cells`, `marble`, `brushed`, `zebra` | noise | §8 |
+| `pixel-sort-h`, `pixel-sort-v`, `row-shift`, `column-shift`, `block-shift`, `wave-shift`, `melt` | glitch | §7.5 |
 
 These were designed for OpenDither: `wide-fan`, `cross-diffusion`, `edge-floyd` (after
 Eschbach–Knox edge enhancement), `spiral-scan`, `engrave`, `isolines`, `dots-offset-8`, `donut-8`,
 `star-8`, `triangle-8`, `weave-8`, `waves-16`, `sunburst`, `vortex`, `rgb-halftone`, `clouds`,
-`block-noise`, `line-noise`, `column-noise` and `row-shift`. The others follow published methods
+`block-noise`, `line-noise`, `column-noise`, `row-shift` and every algorithm added in 0.5 (`rain` to
+`melt` in `spec/algorithms.json`). The others follow published methods
 (`r2` is Roberts' R2 sequence, `pixel-sort-*` the pixel-sorting glitch technique).
 
 **Nearest color**: squared Euclidean distance over the active channels, accumulated as
@@ -168,6 +172,9 @@ Kernels are lists of `(dx, dy, weight)` with a divisor. The coefficient is `weig
 | diagonal-1d | 1 | (1,1,1) |
 | wide-fan | 32 | (1,0,10) (2,0,4) (-3,1,2) (-2,1,3) (-1,1,5) (0,1,6) (1,1,2) |
 | cross-diffusion | 4 | (1,0,1) (2,0,1) (0,1,1) (0,2,1) |
+| rain | 8 | (0,1,4) (0,2,2) (0,3,1) (1,1,1) |
+| streaks | 8 | (1,0,3) (2,0,2) (3,0,1) (4,0,1) (0,1,1) |
+| crisscross | 4 | (-2,1,1) (-1,1,1) (1,1,1) (2,1,1) |
 
 Rows are processed top to bottom. With `serpentine`, odd rows (`y % 2 == 1`) run right to left and
 every `dx` is negated. For each pixel: pick the nearest palette color `p` for the current values
@@ -248,7 +255,7 @@ color (`0.299*r + 0.587*g + 0.114*b`; in `luminance` mode the palette value itse
 
 `spread` is defined in §8.
 
-### 7.5 Glitch (`pixel-sort-h`, `pixel-sort-v`, `row-shift`)
+### 7.5 Glitch (`pixel-sort-*`, `*-shift`, `melt`)
 
 The buffer is rearranged, then dithered with Floyd–Steinberg exactly as `floyd-steinberg`.
 The key of a pixel is its value in `luminance` mode, and `0.299*r + 0.587*g + 0.114*b` in `rgb` mode.
@@ -260,6 +267,16 @@ The key of a pixel is its value in `luminance` mode, and `0.299*r + 0.587*g + 0.
   `u = lowbias32(lowbias32(lowbias32(seed) ^ b) ^ 1) / 2³²` (§8), a band moves by
   `s = floor(u * w / 4)` if `u ≥ 0.5`, else `s = 0`: pixel `(x, y)` takes the value of
   `((x - s) mod w, y)` (non-negative modulo) from the unshifted buffer.
+
+The next ones also give each pixel the value of another one. `R(i, j)` is the `random` value (§8) at the
+integer point `(i, j)`; coordinates wrap with a non-negative modulo unless stated.
+
+- `column-shift`: like `row-shift` with columns: `u = R(floor(x / 4), 1)`, `s = floor(u * h / 4)` if
+  `u ≥ 0.5`, else 0; takes `(x, y - s)`.
+- `wave-shift`: takes `(x - |y mod 64 - 32| + 16, y)`.
+- `melt`: takes `(x, max(0, y - floor(R(floor(x / 2), 2) * R(floor(x / 16), 3) * h / 2)))`.
+- `block-shift`: with `i = floor(x / 16)`, `j = floor(y / 16)`: if `R(i, j) ≥ 0.6`, takes
+  `(x + floor(R(i + 1000, j) * 65) - 32, y + floor(R(i, j + 1000) * 17) - 8)`, else `(x, y)`.
 
 ## 8. Ordered and noise dithering
 
@@ -307,6 +324,11 @@ one-color palette has spread 0.
   - `weave-8` (n=8): if `(x div 4 + y div 4) mod 2 = 0`, `f = |2*(y mod 4) + 1 - 4|`, else
     `f = |2*(x mod 4) + 1 - 4|`
   - `waves-16` (n=16): `s = floor(((x mod 16) - 8)² / 8)`, `f = |2*((y + s) mod 16) + 1 - 16|`
+  - `scales-16` (n=16): `a = 2*((x + 8*(y div 8)) mod 16) - 15`, `b = 2*(y mod 8) + 1`,
+    `f = |a² + b² - 160|`
+  - `bubbles-16` (n=16): `f = |(u² + v²) mod 128 - 64|`
+  - `stairs-8` (n=8): `f = |2*((x + 2*(y div 2)) mod 8) - 7|`
+  - `heart-16` (n=16): with `b = 4 - v`, `f = (u² + b² - 100)³ - 10*u²*b³`
 - `blue-noise` (n=64): ranks `R` are data, stored in `spec/blue-noise-64.txt` as base64 of 4096
   little-endian uint16 values in raster order; `t = (R + 0.5) / 4096`. The table was produced by
   `spec/tools/make_blue_noise.py` (void-and-cluster); implementations embed the data, they do not
@@ -342,6 +364,17 @@ one-color palette has spread 0.
 - `engrave`: with `K` the pixel's key (§7.5), `t` is the `crosshatch-8` value if `K < 85`, the
   `diagonal` value if `K < 170`, else the `lines-h` value.
 - `isolines`: `t = fract(K / 32)`, `K` the pixel's key.
+- `ripples`: with `dy` as for `rings` and `D(a, b) = sqrt(a*a + b*b)`,
+  `t = (fract(D(x - w / 4, dy) / 12) + fract(D(x - w * 3 / 4, dy) / 12)) * 0.5`.
+- `marble`: `t = fract(4 * V)`, `zebra`: `t = fract((y + 24 * V) / 8)`, where `V` is `value-noise` with
+  spacing 32.
+- `brushed`: with `i = floor(x / 16)`: `a = R(i, y)`, `t = a + (R(i + 1, y) - a) * ((x - 16*i) / 16)`.
+- `truchet`: `ux = x mod 8 + 0.5`, `uy = y mod 8 + 0.5`; if `R(floor(x / 8), floor(y / 8)) < 0.5`,
+  `ux = 8 - ux`; `t = min(|min(D(ux, uy), D(8 - ux, 8 - uy)) - 4| * 0.375, 0.999999)`.
+- `cells`: each 16 × 16 cell `(i, j)` has a point at `((i + R(i, j)) * 16, (j + R'(i, j)) * 16)`, `R'`
+  being `R` with `seed + 1` (cells left of or above the picture have negative `i`, `j`, read as 32-bit
+  unsigned in the hash). `b` is the smallest squared distance `dx*dx + dy*dy` from `(x, y)` to the points
+  of the 3 × 3 cells around it; `t = b / (b + 46)`.
 
 `x, y` are working-buffer coordinates (after downscale).
 
@@ -605,3 +638,50 @@ split at `\n`, and each line is trimmed of spaces (§1).
   other lines are ignored.
 
 A file with no colors is an error.
+
+## 16. Sound effects (`audio`)
+
+`audio` maps effect ids (`spec/audio-effects.json`) to amounts from 0 (off) to 100. The effects apply to
+the sound of a video or of an audio file, always in the order of that file, whatever the order in the
+recipe. They use the recipe's own `seed` (keyframes and boil don't change them).
+
+The sound is `n` samples per channel, 16-bit integers, at `R` samples per second. Channels are processed
+separately; `c` is the channel number from 0. For each effect that is on, `p = amount / 100`, every
+sample `x[i]` gives `y[i]` below, and the next effect reads `floor(y[i] + 0.5)` clamped to
+-32768 – 32767. `rnd(a, b)` is the `random` value (§8) at the point `(a, b)`.
+
+`swing(t)`, with `t = fract(t)`: `16 * t * (0.5 - t)` if `t < 0.5`, else `-16 * (t - 0.5) * (1 - t)`.
+`box(r)[i]`: the sum of `x[i - r]` … `x[i + r]` (samples outside the sound count as 0) divided by `2r + 1`.
+
+- `corrupt`: blocks of `B = max(1, floor(R / 16))` samples; block `b` starts at `s = b * B` and has `len`
+  samples (`B`, fewer for the last). It is left alone unless `rnd(b, 10) < p * 0.8`. Otherwise
+  `kind = floor(rnd(b, 11) * 5)` and, for the sample `s + i`: 0 is silence; 1 is
+  `x[s + i mod max(1, floor(B / 8))]`; 2 is `x[s + len - 1 - i]`; 3 is
+  `x[max(0, b - 1 - floor(rnd(b, 12) * 8)) * B + i]`; 4 is `x[s + i - i mod 32]`.
+- `loss`: overlapping transforms of 1024 samples starting at `s = -512, 0, 512, …` while `s < n`.
+  With `W[k] = sin(π(k + 0.5) / 1024)` and the transform's cosines `C[k] = cos(2πk / 1024)`, both rounded
+  as `floor(v * 2²⁴ + 0.5) / 2²⁴`: transform `x[s + k] * W[k]` (0 outside the sound); with
+  `P[k] = re*re + im*im` for `k` = 0 … 512 and `top` the largest, clear the bins `k` and `1024 - k` where
+  `k > floor(512 * (1 - 0.85 * p))` or `P[k] < 0.01 * p * p * top`; transform back; add
+  `re[k] / 1024 * W[k]` to `y[s + k]`, in the order of `s`.
+  The transform is radix-2, in place, after bit reversal: for `half` = 1, 2, 4 … 512 and `j < half`,
+  `wr = C[j * 512 / half]`, `wi = ±C[(j * 512 / half + 768) mod 1024]` (minus forward, plus back); for each
+  pair `a`, `b = a + half`: `tr = re[b]*wr - im[b]*wi`, `ti = re[b]*wi + im[b]*wr`, then `b` becomes
+  `a - t` and `a` becomes `a + t`.
+- `downsample`: `H = 1 + floor(p * p * R / 1600 + 0.5)`, `y[i] = x[i - i mod H]`.
+- `bitcrush`: `q = 2^floor(13 * p + 0.5)`, `y[i] = floor(x[i] / q + 0.5) * q`.
+- `drive`: `g = 40 * p * p`, `y[i] = x[i] * ((1 + g) * (1 - 0.5 * p)) / (1 + |x[i]| / 32768 * g)`.
+- `robot`: `y[i] = x[i] * (1 - p) + x[i] * swing(i * 55 / R) * p`.
+- `wobble`: `t = max(0, i - p * R * 0.012 * (0.5 + 0.4 * swing(i * 0.7 / R) + 0.1 * swing(i * 6 / R)))`,
+  `j = floor(t)`, `y[i] = x[j] + (x[min(j + 1, n - 1)] - x[j]) * (t - j)`.
+- `noise`: `u = rnd(i, 20 + c)`, `y[i] = x[i] + (u - 0.5) * 6000 * p`, plus `16000 * p` if `u < 0.0002 * p`.
+- `telephone`: `y[i] = x[i] * (1 - p) + (box(floor(R / 12000))[i] - box(floor(R / 800))[i]) * 1.5 * p`.
+- `muffle`: `y = box(floor(p * p * R / 700))`.
+- `echo`: `D = max(1, floor(R * 0.28))`, `e[i] = x[i] + (0.3 + 0.35 * p) * e[i - D]`,
+  `y[i] = x[i] + 0.7 * p * e[i - D]` (`e` is 0 before the start).
+- `reverb`: for each `s` of 0.0297, 0.0371, 0.0411, 0.0437, with `D = max(1, floor(R * s)) + 23 * c`:
+  `e[i] = x[i] + (0.7 + 0.2 * p) * (e[i - D] + e[i - D - 1]) * 0.5`; `w` is the sum of the four `e`, added
+  in this order. Then for each `s` of 0.005, 0.0017, `D` alike: `a[i] = w[i] + 0.5 * a[i - D]` and `w[i]`
+  becomes `a[i - D] - w[i]`. `y[i] = x[i] * (1 - 0.3 * p) + w[i] * 0.15 * p`.
+
+The length never changes, so sound and picture stay together: echoes stop at the end.

@@ -14,5 +14,13 @@
   { "id": "vapor", "name": "Vapor", "colors": ["#1a1033", "#ff71ce", "#01cdfe", "#05ffa1", "#fffb96"] },
   { "id": "cga", "name": "CGA Mode 1", "colors": ["#000000", "#55ffff", "#ff55ff", "#ffffff"] },
   { "id": "rgb-8", "name": "RGB 8", "colors": ["#000000", "#ff0000", "#00ff00", "#0000ff", "#00ffff", "#ff00ff", "#ffff00", "#ffffff"] },
-  { "id": "ega-16", "name": "EGA 16", "colors": ["#000000", "#0000aa", "#00aa00", "#00aaaa", "#aa0000", "#aa00aa", "#aa5500", "#aaaaaa", "#555555", "#5555ff", "#55ff55", "#55ffff", "#ff5555", "#ff55ff", "#ffff55", "#ffffff"] }
+  { "id": "ega-16", "name": "EGA 16", "colors": ["#000000", "#0000aa", "#00aa00", "#00aaaa", "#aa0000", "#aa00aa", "#aa5500", "#aaaaaa", "#555555", "#5555ff", "#55ff55", "#55ffff", "#ff5555", "#ff55ff", "#ffff55", "#ffffff"] },
+  {"id": "forest", "name": "Forest", "colors": ["#0b1d13", "#1f4d2c", "#5c8a3a", "#c9d68a"]},
+  {"id": "ocean", "name": "Ocean", "colors": ["#04142b", "#0a3f66", "#1f8a9e", "#a8e6dc"]},
+  {"id": "ember", "name": "Ember", "colors": ["#120300", "#6b1100", "#e2500a", "#ffd23f"]},
+  {"id": "frost", "name": "Frost", "colors": ["#0e1a2b", "#3f6c9b", "#a5cbe8", "#ffffff"]},
+  {"id": "candy", "name": "Candy", "colors": ["#2b1840", "#ff5d8f", "#ffc4d6", "#8be8e5", "#fffbe6"]},
+  {"id": "acid", "name": "Acid", "colors": ["#0a0a0a", "#c6ff00", "#ff00c8"]},
+  {"id": "midnight", "name": "Midnight", "colors": ["#07060f", "#2d2a55", "#6c5fb0", "#e6defa"]},
+  {"id": "autumn", "name": "Autumn", "colors": ["#2a1408", "#7d2e12", "#c96f2b", "#e9b44c", "#f5ecd7"]}
 ]

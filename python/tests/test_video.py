@@ -61,3 +61,19 @@ def test_video_round_trip_keeps_frames_and_sound(tmp_path):
     info = V.probe(dst)
     assert (info["width"], info["height"], info["audio"]) == (96, 64, True)
     assert len(V.audio_levels(src, 10)) >= 9
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_sound_effects_change_the_sound_and_leave_no_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(V.tempfile, "tempdir", str(tmp_path / "temp"))
+    (tmp_path / "temp").mkdir()
+    clip = tmp_path / "clip.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x48:d=1:r=10", "-f", "lavfi", "-i", "sine=f=440:d=1",
+                    "-pix_fmt", "yuv420p", str(clip)], check=True, stdin=subprocess.DEVNULL)
+    plain, muffled = tmp_path / "plain.mov", tmp_path / "muffled.mov"
+    V.render_video(clip, plain, {})
+    V.render_video(clip, muffled, {"audio": {"muffle": 100}})
+    a, b = V.read_sound(plain, {}), V.read_sound(muffled, {})
+    assert abs(len(a) - len(b)) < 4800 and 0 < np.abs(b).mean() < np.abs(a).mean() / 2
+    assert V.render_audio(clip, tmp_path / "s.wav", {"audio": {"echo": 50}}) == pytest.approx(1, abs=0.05)
+    assert not list((tmp_path / "temp").iterdir())

@@ -12,13 +12,17 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 
 from .core import Steady, dither, normalize_settings, recipe_at
+from .sound import apply_audio
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi"}
+AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac"}
+_PCM = ["-f", "s16le", "-ar", "48000", "-ac", "2"]  # sound going through the effects
 LIVE_MAX = 960  # long side of live frames in the apps
 
 # ------------------------------------------------------------------ animation (spec §14)
@@ -252,6 +256,30 @@ def audio_levels(path, fps, rate=8000):
     return out
 
 
+def read_sound(path, recipe):
+    """The sound of a video or audio file with the recipe's `audio` effects (spec §16): int16 samples
+    of shape (n, 2) at 48 kHz.
+
+    ponytail: the whole track is in memory (11 MB a minute, about 10 times that while it is processed)."""
+    p = subprocess.run([ffmpeg_path(), "-v", "error", "-nostdin", "-i", _url(path), "-vn", *_PCM, "-"],
+                       stdin=subprocess.DEVNULL, capture_output=True)
+    if p.returncode:
+        raise RuntimeError(f"ffmpeg failed: {p.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    r = normalize_settings(recipe)
+    samples = np.frombuffer(p.stdout[: len(p.stdout) // 4 * 4], "<i2").reshape(-1, 2)
+    return apply_audio(samples, 48000, r["audio"], r["seed"])
+
+
+def render_audio(src, dst, recipe):
+    """An audio file through the recipe's sound effects into `dst`. Returns its length in seconds."""
+    samples = read_sound(src, recipe)
+    p = subprocess.run([ffmpeg_path(), "-v", "error", "-y", *_PCM, "-i", "-", _url(dst)],
+                       input=samples.astype("<i2").tobytes(), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if p.returncode:
+        raise RuntimeError(f"ffmpeg failed: {p.stderr.decode('utf-8', 'replace').strip()[-400:]}")
+    return len(samples) / 48000
+
+
 def _encoder_args(dst, has_audio):
     ext = Path(dst).suffix.lower()
     if ext == ".gif":
@@ -264,20 +292,27 @@ def _encoder_args(dst, has_audio):
 
 
 class Encoder:
-    """Pipe RGBA frames into ffmpeg. `audio_from` muxes the sound of that file."""
+    """Pipe RGBA frames into ffmpeg. `audio_from` adds a sound: a file, or samples from `read_sound`."""
 
     def __init__(self, dst, w, h, fps, audio_from=None, scale=1):
+        self.pcm = None
+        has_audio = audio_from is not None
+        if isinstance(audio_from, np.ndarray):
+            fd, self.pcm = tempfile.mkstemp(suffix=".pcm")
+            with os.fdopen(fd, "wb") as f:
+                f.write(audio_from.astype("<i2").tobytes())
+            audio_from = self.pcm
         self.size = (w, h)
         vf = [f"scale={w * scale}:{h * scale}:flags=neighbor"] if scale > 1 else []
         if Path(dst).suffix.lower() != ".gif":
             vf.append("pad=ceil(iw/2)*2:ceil(ih/2)*2")  # yuv420p needs even sizes
         cmd = [ffmpeg_path(), "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
                "-s", f"{w}x{h}", "-r", f"{fps:.6g}", "-i", "-"]
-        if audio_from:
-            cmd += ["-i", _url(audio_from), "-map", "0:v:0", "-map", "1:a:0?", "-shortest"]
+        if has_audio:
+            cmd += [*(_PCM if self.pcm else []), "-i", _url(audio_from), "-map", "0:v:0", "-map", "1:a:0?", "-shortest"]
         if vf:
             cmd += ["-vf", ",".join(vf)]
-        cmd += _encoder_args(dst, bool(audio_from)) + [_url(dst)]
+        cmd += _encoder_args(dst, has_audio) + [_url(dst)]
         # stdout stays closed: the MCP server speaks on this process's stdout
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
@@ -287,16 +322,24 @@ class Encoder:
     def close(self):
         self.proc.stdin.close()
         err = self.proc.stderr.read().decode("utf-8", "replace")
-        if self.proc.wait() != 0:
+        failed = self.proc.wait() != 0
+        self._clean()
+        if failed:
             raise RuntimeError(f"ffmpeg failed: {err.strip()[-400:]}")
 
     def abort(self):
         self.proc.kill()
         self.proc.wait()
+        self._clean()
+
+    def _clean(self):
+        if self.pcm:
+            Path(self.pcm).unlink(missing_ok=True)
 
 
 def render_video(src, dst, recipe, anim=None, max_side=0, export_scale=1, progress=None, cancelled=None):
-    """Dither every frame of a video file into `dst` (.mp4, .webm, .mov, .mkv or .gif), keeping its sound.
+    """Dither every frame of a video file into `dst` (.mp4, .webm, .mov, .mkv or .gif), keeping its sound,
+    with the recipe's `audio` effects (spec §16).
 
     `anim` animates the recipe (spec §14): source "media" follows the video's sound, "pulse" a beat.
     `progress(done, total)` is called after each frame; `cancelled()` returning True stops early.
@@ -309,7 +352,10 @@ def render_video(src, dst, recipe, anim=None, max_side=0, export_scale=1, progre
     source = (anim or {}).get("source", "off")
     levels = audio_levels(src, fps) if source == "media" and info["audio"] else None
     keep_audio = info["audio"] and Path(dst).suffix.lower() != ".gif"
-    enc = Encoder(dst, w, h, fps, audio_from=src if keep_audio else None, scale=export_scale)
+    sound = None
+    if keep_audio:
+        sound = read_sound(src, recipe) if normalize_settings(recipe)["audio"] else src
+    enc = Encoder(dst, w, h, fps, audio_from=sound, scale=export_scale)
     animator = Animator(recipe, anim, levels)
     n = 0
     try:

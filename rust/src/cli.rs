@@ -36,7 +36,9 @@ Dither images from the command line. Settings mirror the OpenDither recipe forma
       --version         show the version
 
 Video (needs FFmpeg; without it, a video command says how to install it): .mp4 .mov .m4v .webm
-.mkv .avi inputs become .mp4 (or --format webm/gif), keeping their sound.
+.mkv .avi inputs become .mp4 (or --format mov/webm/gif), keeping their sound. Audio files (.wav .mp3
+.flac .ogg .opus .m4a .aac) go through the sound effects and become .wav (or --format).
+      --audio FX=N,...  sound effects and their amounts, 0-100, e.g. corrupt=40,reverb=30 (see --list)
       --max-size N      limit the long side of video frames
       --react D         animate a setting: media = the video's sound, pulse = a beat
       --react-target T  setting moved by --react: scale, strength, brightness, contrast, gamma, lowpoly,
@@ -117,6 +119,7 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
             }
             "--amount" => anim.amount = value(&a)?.parse().map_err(|_| "--amount needs a number")?,
             "--bpm" => anim.bpm = value(&a)?.parse().map_err(|_| "--bpm needs a number")?,
+            "--audio" => { let v = parse_audio(&value(&a)?)?; recipe.insert("audio".into(), v); }
             "--boil" => anim.boil = true,
             "--steady" => anim.steady = value(&a)?.parse().map_err(|_| "--steady needs a number")?,
             "--fps" => fps = value(&a)?.parse().ok().filter(|f: &f64| *f > 0.0 && f.is_finite()).ok_or("--fps needs a positive number")?,
@@ -162,14 +165,25 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     let mut failed = 0;
     let mut palette: Vec<String> = Vec::new();
     for f in &files {
-        if media::is_video(f) {
-            let ext = format.clone().unwrap_or_else(|| "mp4".into());
+        if media::is_video(f) || media::is_audio(f) {
+            let audio = media::is_audio(f);
+            let ext = format.clone().unwrap_or_else(|| if audio { "wav" } else { "mp4" }.into());
             let stem = f.file_stem().and_then(|s| s.to_str()).unwrap_or("video");
             let dst = match (&out_dir, &output) {
                 (None, Some(o)) => PathBuf::from(o),
                 (None, None) => f.with_file_name(format!("{stem}-dithered.{}", ext.trim_start_matches('.'))),
                 (Some(d), _) => d.join(format!("{stem}-dithered.{}", ext.trim_start_matches('.'))),
             };
+            if audio {
+                match media::render_audio(f, &dst, &recipe) {
+                    Ok(s) => println!("{} -> {}  ({s:.1} s)", f.display(), dst.display()),
+                    Err(e) => {
+                        failed += 1;
+                        eprintln!("opendither: skipped {}: {e}", f.display());
+                    }
+                }
+                continue;
+            }
             let tty = std::io::IsTerminal::is_terminal(&std::io::stderr());
             let mut last = usize::MAX;
             let done = media::render_video(f, &dst, &recipe, &anim, max_size, export_scale, |n, total| {
@@ -245,6 +259,20 @@ fn run_inner(args: Vec<String>) -> Result<i32, String> {
     Ok(if failed > 0 { 1 } else { 0 })
 }
 
+/// 'corrupt=40,reverb' -> {"corrupt": 40.0, "reverb": 50.0}
+fn parse_audio(text: &str) -> Result<Value, String> {
+    let mut out = Map::new();
+    for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (name, amount) = part.split_once('=').unwrap_or((part, "50"));
+        if !engine::audio_effects().iter().any(|e| e.id == name) {
+            return Err(format!("--audio: unknown effect {name} (see --list)"));
+        }
+        let v: f64 = amount.trim().parse().map_err(|_| format!("--audio: not a number: {amount}"))?;
+        out.insert(name.into(), json!(v));
+    }
+    Ok(Value::Object(out))
+}
+
 fn list() {
     println!("Algorithms:");
     let mut group = "";
@@ -262,6 +290,10 @@ fn list() {
     println!("\nPalettes:");
     for p in engine::palettes() {
         println!("    {:<24}{} ({})", p.id, p.name, p.colors.len());
+    }
+    println!("\nSound effects:");
+    for e in engine::audio_effects() {
+        println!("    {:<24}{}", e.id, e.name);
     }
 }
 

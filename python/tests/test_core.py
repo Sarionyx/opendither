@@ -54,6 +54,15 @@ def test_matches_reference_sequences(seq):
     assert digest.hexdigest() == seq["sha256"]
 
 
+@pytest.mark.parametrize("case", VECTORS["sounds"], ids=lambda c: json.dumps(c))
+def test_matches_reference_sounds(case):
+    i = np.arange(VECTORS["sound_length"])
+    left = np.abs(i * 7 % 800 - 400) * 60 - 12000 + i * i % 4001
+    right = np.where(i % 12000 < 5000, (np.abs(i * 37 % 400 - 200) - 100) * 320, 0)
+    out = od.apply_audio(np.stack([left, right], axis=1), case["rate"], case["audio"], case["seed"])
+    assert hashlib.sha256(out.astype("<i2").tobytes()).hexdigest() == case["sha256"]
+
+
 def test_keyframes_glide_switch_and_loop():
     r = {"scale": 2, "keyframes": [{"time": 1, "ease": "ease-in-out", "set": {"scale": 6, "brightness": 40}},
                                    {"time": 1.5, "set": {"algorithm": "bayer-4", "palette": "sunset"}}]}
@@ -303,7 +312,7 @@ def test_cli_writes_ascii_text(tmp_path):
 
 def test_algorithm_list_matches_spec():
     assert od.ALGORITHMS == json.loads((SPEC / "algorithms.json").read_text(encoding="utf-8"))
-    assert len(od.ALGORITHMS) == 79
+    assert len(od.ALGORITHMS) == 96
 
 
 def test_chars_lowpoly_and_layers_are_normalized_and_bounded():

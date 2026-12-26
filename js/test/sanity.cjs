@@ -24,7 +24,7 @@ test('every algorithm outputs only palette colors and keeps mid-gray near 50%', 
 
 test('matrices are permutations of (k+0.5)/n²', () => {
   for (const id of ['bayer-2', 'bayer-4', 'bayer-8', 'bayer-16', 'cluster-4', 'halftone-8', 'lines-h', 'lines-v', 'diagonal', 'blue-noise', 'halftone-16', 'diamond-8', 'square-8', 'cross-8', 'grid-8', 'crosshatch-8', 'zigzag-8', 'spiral-8', 'bricks-8',
-    'bayer-32', 'ordered-3', 'cluster-8', 'lines-h-8', 'lines-v-8', 'anti-diagonal', 'dots-offset-8', 'donut-8', 'star-8', 'triangle-8', 'weave-8', 'waves-16']) {
+    'bayer-32', 'ordered-3', 'cluster-8', 'lines-h-8', 'lines-v-8', 'anti-diagonal', 'dots-offset-8', 'donut-8', 'star-8', 'triangle-8', 'weave-8', 'waves-16', 'scales-16', 'bubbles-16', 'stairs-8', 'heart-16']) {
     const m = OD.getMatrix(id), seen = new Set();
     for (const t of m.t) seen.add(Math.round(t * m.n * m.n - 0.5));
     assert.strictEqual(seen.size, m.n * m.n, id);

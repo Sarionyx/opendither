@@ -68,6 +68,8 @@ def random_recipe(r, depth=0):
         rec["layers"] = [random_layer(r) for _ in range(r.randint(1, 3))]
     if depth == 0 and pick(0.12):
         rec["then"] = [random_recipe(r, 1) for _ in range(r.randint(1, 2))]
+    if pick(0.1):
+        rec["audio"] = {r.choice(["echo", "loss", "corrupt", "nope"]): r.choice([r.randint(-5, 120), *JUNK]) for _ in range(3)}
     if pick(0.25 if depth == 0 else 0.05):
         rec["keyframes"] = [random_keyframe(r) for _ in range(r.randint(1, 4))]
         if pick(0.4):

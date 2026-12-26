@@ -110,6 +110,28 @@ const SEQUENCES = [
 ];
 const FRAMES = 8, FPS = 4;
 
+// Sound (spec §16): two channels of 16-bit samples made from integers.
+const SOUND_LENGTH = 30000;
+function testSound() {
+  const a = new Int16Array(SOUND_LENGTH), b = new Int16Array(SOUND_LENGTH);
+  for (let i = 0; i < SOUND_LENGTH; i++) {
+    a[i] = Math.abs(i * 7 % 800 - 400) * 60 - 12000 + (i * i) % 4001;
+    b[i] = i % 12000 < 5000 ? (Math.abs(i * 37 % 400 - 200) - 100) * 320 : 0;
+  }
+  return [a, b];
+}
+const SOUNDS = [];
+for (const e of OD.audioEffects) for (const [rate, v] of [[44100, 100], [8000, 37.5]]) SOUNDS.push({ rate, seed: 1, audio: { [e.id]: v } });
+SOUNDS.push(
+  { rate: 48000, seed: -7, audio: Object.fromEntries(OD.audioEffects.map((e) => [e.id, 50])) },
+  { rate: 22050, seed: 42, audio: { reverb: '30', corrupt: 250, nope: 10, echo: -5, noise: true, drive: null } }
+);
+function soundHash(c) {
+  const out = OD.applyAudio(testSound(), c.rate, c.audio, c.seed), all = Buffer.alloc(SOUND_LENGTH * 4);
+  for (let i = 0; i < SOUND_LENGTH; i++) { all.writeInt16LE(out[0][i], i * 4); all.writeInt16LE(out[1][i], i * 4 + 2); }
+  return crypto.createHash('sha256').update(all).digest('hex');
+}
+
 function frameOf(img, k) {
   const { width: w, height: h } = img, data = new Uint8ClampedArray(img.data);
   for (let y = 0; y < h; y++) {
@@ -157,7 +179,11 @@ if (process.argv.includes('--write')) {
       'Each frame: recipe at t = k / fps (spec 14.1), seed + k with boil, steady (14.3). Hash = sha256 of every frame\'s RGBA, in order.',
     frames: FRAMES,
     fps: FPS,
-    sequences: SEQUENCES.map((seq) => Object.assign({}, seq, { sha256: runSequence(testImage(64, 48), seq) }))
+    sequences: SEQUENCES.map((seq) => Object.assign({}, seq, { sha256: runSequence(testImage(64, 48), seq) })),
+    sounds_description: 'Sound effects (spec 16) on ' + SOUND_LENGTH + ' stereo samples: left = |i*7 % 800 - 400|*60 - 12000 + i*i % 4001, ' +
+      'right = (|i*37 % 400 - 200| - 100)*320 where i % 12000 < 5000, else 0. Hash = sha256 of the interleaved 16-bit little-endian result.',
+    sound_length: SOUND_LENGTH,
+    sounds: SOUNDS.map((c) => Object.assign({}, c, { sha256: soundHash(c) }))
   };
   fs.writeFileSync(VECTORS, JSON.stringify(out, null, 2) + '\n');
   console.log(`wrote ${out.cases.length} vectors to ${VECTORS}`);
@@ -173,7 +199,8 @@ if (process.argv.includes('--write')) {
   for (const q of ref.sequences) {
     if (runSequence(img, q) !== q.sha256) { fail++; console.log('FAIL sequence', JSON.stringify(q)); }
   }
-  const total = ref.cases.length + ref.sequences.length;
-  console.log(`${total - fail}/${total} vectors match (${ref.sequences.length} sequences)`);
+  for (const c of ref.sounds) if (soundHash(c) !== c.sha256) { fail++; console.log('FAIL sound', JSON.stringify(c)); }
+  const total = ref.cases.length + ref.sequences.length + ref.sounds.length;
+  console.log(`${total - fail}/${total} vectors match (${ref.sequences.length} sequences, ${ref.sounds.length} sounds)`);
   process.exit(fail ? 1 : 0);
 }

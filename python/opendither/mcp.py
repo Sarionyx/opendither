@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from . import __version__
-from ._spec_data import MCP_TOOLS
+from ._spec_data import AUDIO_EFFECTS, MCP_TOOLS
 from .core import ALGORITHMS, detect_groups, dither, normalize_settings
 from .palettes import LOOKS, PALETTES
 
@@ -100,9 +100,10 @@ def list_styles(args):
         "algorithms": [{"id": a["id"], "name": a["name"], "group": a["group"]} for a in ALGORITHMS],
         "looks": [{"id": lk["id"], "name": lk["name"], "recipe": lk["recipe"]} for lk in LOOKS],
         "palettes": [{"id": p["id"], "name": p["name"], "colors": p["colors"]} for p in PALETTES],
+        "audio": AUDIO_EFFECTS,
     }
     if kind != "all" and kind not in lists:
-        raise ToolError("kind must be all, algorithms, looks or palettes")
+        raise ToolError("kind must be all, algorithms, looks, palettes or audio")
     return [_text(lists if kind == "all" else {kind: lists[kind]})]
 
 

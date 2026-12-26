@@ -116,9 +116,9 @@ def test_preview_box_mean():
 
 
 def test_list_detect_check():
-    assert set(data(call("list_styles"))) == {"algorithms", "looks", "palettes"}
+    assert set(data(call("list_styles"))) == {"algorithms", "looks", "palettes", "audio"}
     algos = data(call("list_styles", kind="algorithms"))["algorithms"]
-    assert len(algos) == 79 and algos[0] == {"id": "threshold", "name": "Threshold", "group": "None"}
+    assert len(algos) == 96 and algos[0] == {"id": "threshold", "name": "Threshold", "group": "None"}
     assert call("list_styles", kind="fonts")["isError"]
     colors = data(call("detect_colors", input=str(SAMPLE), count=3))["colors"]
     assert len(colors) == 3 and all(c.startswith("#") for c in colors)

@@ -474,7 +474,7 @@ impl App {
         let stem = self.name.rsplit_once('.').map_or(self.name.as_str(), |(s, _)| s).to_string();
         let Some(path) = rfd::FileDialog::new().set_file_name(format!("{stem}-live.mp4"))
             .add_filter("MP4 video", &["mp4"]).add_filter("WebM video", &["webm"]).add_filter("GIF", &["gif"]).save_file() else { return };
-        match media::Encoder::new(&path, img.width, img.height, RECORD_FPS, None, self.export_scale) {
+        match media::Encoder::new(&path, img.width, img.height, RECORD_FPS, media::Sound::None, self.export_scale) {
             Ok(enc) => {
                 self.recorder = Some(Recorder { enc, t0: Instant::now(), n: 0, last: img, path });
                 self.status = "Recording what you see. For a video file with its sound, use Export instead.".into();

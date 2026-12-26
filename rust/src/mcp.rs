@@ -164,10 +164,11 @@ fn list_styles(args: &Args) -> Result<Vec<Value>, String> {
     lists.insert("algorithms".into(), engine::ALGORITHMS.iter().map(|a| json!({"id": a.id, "name": a.name, "group": a.group})).collect());
     lists.insert("looks".into(), engine::looks().iter().map(|l| json!({"id": l.id, "name": l.name, "recipe": l.recipe})).collect());
     lists.insert("palettes".into(), engine::palettes().iter().map(|p| json!({"id": p.id, "name": p.name, "colors": p.colors})).collect());
+    lists.insert("audio".into(), engine::audio_effects().iter().map(|e| json!({"id": e.id, "name": e.name, "hint": e.hint})).collect());
     if kind == "all" {
         return Ok(vec![text(Value::Object(lists))]);
     }
-    let one = lists.remove(kind).ok_or("kind must be all, algorithms, looks or palettes")?;
+    let one = lists.remove(kind).ok_or("kind must be all, algorithms, looks, palettes or audio")?;
     Ok(vec![text(json!({ kind: one }))])
 }
 
@@ -443,7 +444,7 @@ mod tests {
     #[test]
     fn list_detect_check() {
         let all = data(&call("list_styles", json!({})));
-        assert_eq!(all["algorithms"].as_array().unwrap().len(), 79);
+        assert_eq!(all["algorithms"].as_array().unwrap().len(), engine::ALGORITHMS.len());
         assert_eq!(all["algorithms"][0], json!({"id": "threshold", "name": "Threshold", "group": "None"}));
         assert!(data(&call("list_styles", json!({"kind": "palettes"}))).get("looks").is_none());
         assert_eq!(call("list_styles", json!({"kind": "fonts"}))["isError"], true);

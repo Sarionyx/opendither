@@ -9,8 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ALGORITHMS, ENGINE, LOOKS, PALETTES, __version__, dither, normalize_settings, palette_file, read_palette_file
-from .video import SOURCES, TARGETS, VIDEO_EXT, Animator, animation_times
+from . import ALGORITHMS, AUDIO_EFFECTS, ENGINE, LOOKS, PALETTES, __version__, dither, normalize_settings, palette_file, read_palette_file
+from .video import AUDIO_EXT, SOURCES, TARGETS, VIDEO_EXT, Animator, animation_times, render_audio
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 ANIMATED_EXT = {".gif", ".webp", ".png"}  # .png is written as APNG
@@ -26,12 +26,13 @@ def build_parser():
                "  opendither photo.jpg -a bayer-8 --color-mode rgb --adaptive 8 --export-scale 4\n"
                "  opendither clip.gif --look pocket-console      (animated GIF/WebP/APNG keep every frame)\n"
                "  opendither clip.mp4 --look signal-crash --react media --react-target scale   (needs ffmpeg)\n"
+               "  opendither clip.mp4 --look worn-cassette --audio wobble=60,reverb=30   (sound effects)\n"
                "  opendither photo.jpg --recipe animated.json -o loop.gif   (a recipe with keyframes)\n"
                "  opendither photo.jpg -o photo.svg --palette-file colors.gpl --save-palette used.hex\n"
                "  opendither --list",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    p.add_argument("inputs", nargs="*", help="image or video files, or folders")
+    p.add_argument("inputs", nargs="*", help="image, video or audio files, or folders")
     p.add_argument("-o", "--output", help="output file (single input) or folder")
     p.add_argument("-r", "--recipe", help="JSON recipe file (from the web or desktop app)")
     p.add_argument("-a", "--algorithm", help="dithering algorithm (see --list)")
@@ -61,6 +62,8 @@ def build_parser():
     p.add_argument("--save-palette", help="write the palette of the last image to a .gpl or .hex file")
     v = p.add_argument_group("video (needs FFmpeg; run a video command without it to see how to install it)")
     v.add_argument("--max-size", type=int, default=0, help="limit the long side of video frames")
+    v.add_argument("--audio", metavar="FX=N,...", help="sound effects and their amounts, 0-100, for videos and audio files, "
+                   "e.g. corrupt=40,reverb=30 (see --list)")
     v.add_argument("--react", choices=[k for k in SOURCES if k not in ("off", "mic")],
                    help="animate a setting: media = the video's sound, pulse = a beat")
     v.add_argument("--react-target", choices=list(TARGETS), default="scale", help="setting moved by --react")
@@ -74,6 +77,20 @@ def build_parser():
     p.add_argument("--list", action="store_true", help="list algorithms and palettes")
     p.add_argument("--version", action="version", version=f"opendither {__version__} (engine: {ENGINE})")
     return p
+
+
+def parse_audio(text):
+    """'corrupt=40,reverb' -> {"corrupt": 40.0, "reverb": 50.0}"""
+    out = {}
+    for part in filter(None, (x.strip() for x in text.split(","))):
+        name, eq, amount = part.partition("=")
+        if name not in {e["id"] for e in AUDIO_EFFECTS}:
+            raise SystemExit(f"opendither: --audio: unknown effect {name} (see --list)")
+        try:
+            out[name] = float(amount) if eq else 50.0
+        except ValueError:
+            raise SystemExit(f"opendither: --audio: not a number: {amount}") from None
+    return out
 
 
 def recipe_from_args(a):
@@ -93,6 +110,8 @@ def recipe_from_args(a):
         s["invert"] = True
     if a.ascii:
         s["ascii"] = True
+    if a.audio is not None:
+        s["audio"] = parse_audio(a.audio)
     if a.palette_file:
         s["palette"] = read_palette_file(Path(a.palette_file).read_text(encoding="utf-8", errors="replace"))
     return s
@@ -204,6 +223,9 @@ def main(argv=None):
         print("\nPalettes:")
         for p in PALETTES:
             print(f"    {p['id']:<24}{p['name']} ({len(p['colors'])})")
+        print("\nSound effects:")
+        for e in AUDIO_EFFECTS:
+            print(f"    {e['id']:<24}{e['name']}")
         return 0
     if not a.inputs:
         build_parser().print_help()
@@ -225,11 +247,16 @@ def main(argv=None):
 
     failed, palette = 0, None
     for f in files:
-        if f.suffix.lower() in VIDEO_EXT:
-            ext = "." + (a.format or "mp4").lstrip(".")
+        audio = f.suffix.lower() in AUDIO_EXT
+        if audio or f.suffix.lower() in VIDEO_EXT:
+            ext = "." + (a.format or ("wav" if audio else "mp4")).lstrip(".")
             dst = (Path(a.output) if single and a.output else
                    f.with_name(f.stem + "-dithered" + ext) if single else out_dir / f"{f.stem}-dithered{ext}")
             try:
+                if audio:
+                    seconds = render_audio(f, dst, recipe)
+                    print(f"{f} -> {dst}  ({seconds:.1f} s)")
+                    continue
                 n = render_one_video(f, dst, recipe, a)
                 print(f"{f} -> {dst}  ({n} frames)")
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as ex:

@@ -34,5 +34,15 @@
   {"id": "vhs-shift", "name": "VHS Shift", "recipe": {"algorithm": "row-shift", "colorMode": "rgb", "palette": "vapor", "seed": 7, "saturation": 20}},
   {"id": "engraving", "name": "Engraving", "recipe": {"algorithm": "engrave", "palette": "newsprint", "contrast": 20, "sharpen": 30}},
   {"id": "sunburst-pop", "name": "Sunburst Pop", "recipe": {"algorithm": "sunburst", "palette": "sunset", "contrast": 10}},
-  {"id": "binary", "name": "Binary", "recipe": {"ascii": true, "chars": " 01", "algorithm": "bayer-4", "palette": "phosphor", "contrast": 20}}
+  {"id": "binary", "name": "Binary", "recipe": {"ascii": true, "chars": " 01", "algorithm": "bayer-4", "palette": "phosphor", "contrast": 20}},
+  {"id": "rainy-window", "name": "Rainy Window", "recipe": {"algorithm": "rain", "palette": "frost", "contrast": 10, "scale": 2}},
+  {"id": "topographic", "name": "Topographic", "recipe": {"algorithm": "marble", "palette": "forest", "scale": 2, "contrast": 10}},
+  {"id": "love-letter", "name": "Love Letter", "recipe": {"algorithm": "heart-16", "palette": "riso", "contrast": 15}},
+  {"id": "mermaid", "name": "Mermaid", "recipe": {"algorithm": "scales-16", "palette": "ocean", "contrast": 15}},
+  {"id": "labyrinth", "name": "Labyrinth", "recipe": {"algorithm": "truchet", "palette": "1-bit", "contrast": 20, "scale": 2}},
+  {"id": "stained-glass", "name": "Stained Glass", "recipe": {"algorithm": "cells", "palette": "candy", "colorMode": "rgb", "saturation": 30}},
+  {"id": "meltdown", "name": "Meltdown", "recipe": {"algorithm": "melt", "palette": "ember", "scale": 3, "contrast": 15}},
+  {"id": "corrupted-file", "name": "Corrupted File", "recipe": {"algorithm": "block-shift", "palette": "acid", "scale": 3, "then": [{"algorithm": "row-shift", "palette": "acid", "scale": 3}], "audio": {"corrupt": 45, "bitcrush": 35}}},
+  {"id": "worn-cassette", "name": "Worn Cassette", "recipe": {"algorithm": "wave-shift", "colorMode": "rgb", "palette": "autumn", "scale": 2, "audio": {"wobble": 50, "muffle": 30, "noise": 12}}},
+  {"id": "old-radio", "name": "Old Radio", "recipe": {"algorithm": "brushed", "palette": "sepia", "scale": 2, "audio": {"telephone": 100, "noise": 15}}}
 ]

@@ -1,0 +1,14 @@
+[
+  {"id": "corrupt", "name": "Corruption", "hint": "Blocks of sound go missing, loop, play backwards or come from elsewhere, like a damaged file."},
+  {"id": "loss", "name": "Lossy Compression", "hint": "Underwater, metallic sound of a very low bitrate file."},
+  {"id": "downsample", "name": "Downsample", "hint": "Lower sample rate, like an old sampler."},
+  {"id": "bitcrush", "name": "Bitcrush", "hint": "Fewer bits per sample, like an 8-bit console."},
+  {"id": "drive", "name": "Distortion", "hint": "Pushes the sound until it saturates."},
+  {"id": "robot", "name": "Robot", "hint": "Ring modulation for metallic voices."},
+  {"id": "wobble", "name": "Tape Wobble", "hint": "The unsteady pitch of a worn cassette."},
+  {"id": "noise", "name": "Hiss & Crackle", "hint": "Background noise and pops of an old record."},
+  {"id": "telephone", "name": "Telephone", "hint": "Only the middle frequencies, like a phone or a small radio."},
+  {"id": "muffle", "name": "Muffle", "hint": "Cuts the highs, as if heard through a wall."},
+  {"id": "echo", "name": "Echo", "hint": "Repeats that fade away."},
+  {"id": "reverb", "name": "Reverb", "hint": "The sound of a large room."}
+]
